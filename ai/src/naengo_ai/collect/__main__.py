@@ -46,8 +46,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--start-page", type=_positive_int, default=1, help="레시피 목록을 몇째 장부터 볼지(기본 1)")
     parser.add_argument("--min-delay", type=_delay, default=MIN_DELAY_SECONDS, help="요청 사이 최소 간격(초, 기본 1)")
-    parser.add_argument("--max-delay", type=_delay, default=2.0, help="요청 사이 최대 간격(초, 기본 2)")
+    parser.add_argument("--max-delay", type=_delay, help="요청 사이 최대 간격(초, 기본 2와 --min-delay 가운데 큰 값)")
     args = parser.parse_args(argv)
+    if args.max_delay is None:
+        args.max_delay = max(2.0, args.min_delay)
     if args.max_delay < args.min_delay:
         parser.error("--max-delay가 --min-delay보다 짧다")
     return args

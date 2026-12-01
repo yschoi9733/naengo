@@ -31,3 +31,9 @@ def test_limit이_없거나_사이트를_모르면_받지_않는다(argv):
     with pytest.raises(SystemExit) as exited:
         parse_args(argv)
     assert exited.value.code == 2
+
+
+def test_min_delay만_길게_주면_max_delay도_따라간다():
+    args = parse_args(["10000recipe", "--limit", "5", "--min-delay", "3"])
+
+    assert (args.min_delay, args.max_delay) == (3.0, 3.0)

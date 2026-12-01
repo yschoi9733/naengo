@@ -3,6 +3,7 @@ import re
 from collections.abc import AsyncGenerator
 from html.parser import HTMLParser
 from typing import Protocol
+from urllib.parse import urljoin, urlsplit
 
 import httpx2
 
@@ -26,33 +27,37 @@ class Site(Protocol):
     def recipe_ids(self, client: PoliteClient, start_page: int) -> AsyncGenerator[str]: ...
 
 
-_RECIPE_HREF = re.compile(r"/recipe/(\d+)")
+_BASE_URL = "https://www.10000recipe.com"
+_RECIPE_PATH = re.compile(r"/recipe/(\d+)")
 
 
-class _RecipeLinks(HTMLParser):
+class _Links(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
-        self.ids: list[str] = []
+        self.hrefs: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag != "a":
-            return
-        for name, value in attrs:
-            if name == "href" and value and (match := _RECIPE_HREF.fullmatch(value)):
-                self.ids.append(match.group(1))
+        if tag == "a":
+            self.hrefs.extend(value for name, value in attrs if name == "href" and value)
 
 
 def parse_recipe_ids(html: str) -> list[str]:
     """만개의레시피 목록 페이지에서 레시피 번호를 나온 순서대로, 겹치지 않게 꺼낸다."""
-    parser = _RecipeLinks()
+    parser = _Links()
     parser.feed(html)
     parser.close()
-    return list(dict.fromkeys(parser.ids))
+    ids: list[str] = []
+    for href in parser.hrefs:
+        link = urlsplit(urljoin(f"{_BASE_URL}/recipe/list.html", href))
+        match = _RECIPE_PATH.fullmatch(link.path)
+        if link.netloc == urlsplit(_BASE_URL).netloc and match:
+            ids.append(match.group(1))
+    return list(dict.fromkeys(ids))
 
 
 class TenThousandRecipe:
     name = "10000recipe"
-    base_url = "https://www.10000recipe.com"
+    base_url = _BASE_URL
 
     def recipe_url(self, recipe_id: str) -> str:
         return f"{self.base_url}/recipe/{recipe_id}"
@@ -74,7 +79,10 @@ class TenThousandRecipe:
                 raise ListPageError(f"{url}: HTTP {response.status_code}")
             ids = parse_recipe_ids(response.text)
             logger.info("목록 %d장: 레시피 %d개", page, len(ids))
-            # 마지막 장을 넘기면 빈 목록이 온다. 앞 장을 되풀이해 주더라도 끝없이 돌지 않게 끝으로 본다
+            # 시작 장이 비었으면 마크업이 바뀌었거나 목록 끝을 넘긴 장이라 실패로 알린다. 그 뒤 장이 비면 목록 끝이다
+            if not ids and page == start_page:
+                raise ListPageError(f"{url}: 레시피 번호를 하나도 찾지 못했다")
+            # 앞 장을 되풀이해 주더라도 끝없이 돌지 않게 끝으로 본다
             if not ids or ids == previous:
                 return
             for recipe_id in ids:

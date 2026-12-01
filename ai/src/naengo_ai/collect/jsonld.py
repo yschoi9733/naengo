@@ -1,4 +1,5 @@
 import json
+import re
 from html.parser import HTMLParser
 from typing import Any
 
@@ -62,6 +63,11 @@ def _find_in(data: Any) -> dict[str, Any] | None:
     if not isinstance(data, dict):
         return None
     kind = data.get("@type")
-    if "Recipe" in (kind if isinstance(kind, list) else [kind]):
+    if any(_is_recipe_type(each) for each in (kind if isinstance(kind, list) else [kind])):
         return data
     return _find_in(data.get("@graph"))
+
+
+def _is_recipe_type(kind: Any) -> bool:
+    # "Recipe" 말고 "schema:Recipe"·"https://schema.org/Recipe"처럼 접두어나 주소를 붙여 쓰기도 한다
+    return isinstance(kind, str) and re.split(r"[/:#]", kind)[-1] == "Recipe"

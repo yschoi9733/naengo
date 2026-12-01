@@ -10,9 +10,13 @@ from pydantic import BaseModel
 from naengo_ai.collect.http import PoliteClient, TooManyRequests
 from naengo_ai.collect.jsonld import JsonLdError, find_recipe
 from naengo_ai.collect.sites import ListPageError, Site
-from naengo_ai.collect.store import FetchedPage, PageStatus, PageStore
+from naengo_ai.collect.store import FetchedPage, PageStatus, PageStore, jsonb_storable
 
 logger = logging.getLogger(__name__)
+
+# 레시피 페이지가 이만큼 잇달아 실패하면 막혔거나 사이트가 바뀐 것으로 보고 멈춘다
+# (두면 limit을 못 채운 채 목록 끝까지 돈다)
+MAX_CONSECUTIVE_FAILURES = 5
 
 
 class CollectResult(BaseModel):
@@ -21,6 +25,7 @@ class CollectResult(BaseModel):
     not_found: int = 0
     failed: int = 0
     stopped_by_429: bool = False
+    stopped_by_failures: bool = False
 
     @property
     def ok(self) -> bool:
@@ -33,6 +38,8 @@ class CollectResult(BaseModel):
         )
         if self.stopped_by_429:
             text += " — 429(요청이 너무 많음)를 받아 멈췄다"
+        if self.stopped_by_failures:
+            text += f" — 레시피 페이지가 {MAX_CONSECUTIVE_FAILURES}번 잇달아 실패해 멈췄다"
         return text
 
 
@@ -55,6 +62,7 @@ async def collect(
     await client.load_robots(site.base_url)
     result = CollectResult()
     seen: set[str] = set()
+    consecutive_failures = 0
     try:
         async with aclosing(site.recipe_ids(client, start_page)) as recipe_ids:
             async for recipe_id in recipe_ids:
@@ -70,7 +78,13 @@ async def collect(
                 received = await _receive(client, url)
                 if received is None:
                     result.failed += 1
+                    consecutive_failures += 1
+                    if consecutive_failures >= MAX_CONSECUTIVE_FAILURES:
+                        logger.error("레시피 페이지가 %d번 잇달아 실패해 멈춘다", consecutive_failures)
+                        result.stopped_by_failures = True
+                        break
                     continue
+                consecutive_failures = 0
                 status, recipe = received
                 page = FetchedPage(
                     source=site.name,
@@ -118,4 +132,7 @@ async def _receive(client: PoliteClient, url: str) -> tuple[PageStatus, dict[str
         return None
     if recipe is None:
         return PageStatus.NO_RECIPE, None
+    if not jsonb_storable(recipe):
+        logger.warning("구조 정보에 Postgres jsonb가 받지 않는 문자(NUL 등)가 있어 저장하지 않는다: %s", url)
+        return None
     return PageStatus.EXTRACTED, recipe

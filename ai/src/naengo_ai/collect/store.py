@@ -37,6 +37,23 @@ class RawRecipePage(Base):
     recipe: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
 
 
+def jsonb_storable(value: Any) -> bool:
+    """Postgres jsonb는 NUL 문자와, UTF-8로 바꿀 수 없는 짝 없는 서로게이트(\\ud800 등)가 든 문자열을 받지 않는다."""
+    if isinstance(value, str):
+        if "\x00" in value:
+            return False
+        try:
+            value.encode("utf-8")
+        except UnicodeEncodeError:
+            return False
+        return True
+    if isinstance(value, dict):
+        return all(jsonb_storable(key) and jsonb_storable(item) for key, item in value.items())
+    if isinstance(value, list):
+        return all(jsonb_storable(item) for item in value)
+    return True
+
+
 class FetchedPage(BaseModel):
     source: str
     source_recipe_id: str

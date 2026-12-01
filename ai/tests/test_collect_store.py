@@ -105,8 +105,10 @@ async def table_exists(url: URL) -> bool:
 def test_마이그레이션을_내렸다가_다시_올릴_수_있다(postgres_url: URL, migration_config: Config):
     config = migration_config
 
-    command.downgrade(config, "base")
-    assert not asyncio.run(table_exists(postgres_url))
-
-    command.upgrade(config, "head")
+    try:
+        command.downgrade(config, "base")
+        assert not asyncio.run(table_exists(postgres_url))
+    finally:
+        # 여기서 실패해도 뒤 DB 테스트가 테이블 없이 줄줄이 실패하지 않게 꼭 다시 올린다
+        command.upgrade(config, "head")
     assert asyncio.run(table_exists(postgres_url))

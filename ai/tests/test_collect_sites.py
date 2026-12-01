@@ -14,6 +14,16 @@ def test_목록에서_레시피_번호를_순서대로_겹치지_않게_꺼낸�
     assert parse_recipe_ids(page) == ["101", "102"]
 
 
+def test_같은_사이트의_절대_주소도_읽고_다른_사이트_주소는_넘긴다():
+    page = (
+        '<a href="https://www.10000recipe.com/recipe/101">a</a>'
+        '<a href="/recipe/102?from=list">b</a>'
+        '<a href="https://other.example/recipe/103">c</a>'
+    )
+
+    assert parse_recipe_ids(page) == ["101", "102"]
+
+
 async def ids_from(web: FakeWeb, start_page: int) -> list[str]:
     async with new_http_client(web.transport()) as http:
         client = PoliteClient(http, sleep=SleepRecorder())
@@ -44,6 +54,15 @@ async def test_앞_장과_같은_장이_오면_끝으로_본다():
 async def test_목록_장을_읽지_못하면_ListPageError(route):
     routes = site_routes([["101"]])
     routes[list_url(2)] = route
+    web = FakeWeb(routes)
+
+    with pytest.raises(ListPageError):
+        await ids_from(web, start_page=1)
+
+
+async def test_시작_장에서_레시피를_하나도_못_찾으면_ListPageError():
+    routes = site_routes([["101"]])
+    routes[list_url(1)] = html("<html><body><p>바뀐 마크업</p></body></html>")
     web = FakeWeb(routes)
 
     with pytest.raises(ListPageError):

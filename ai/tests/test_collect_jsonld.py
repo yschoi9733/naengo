@@ -26,6 +26,17 @@ def test_graph_안의_레시피를_찾는다():
     assert find_recipe(page_with_json_ld(block)) == recipe
 
 
+@pytest.mark.parametrize("kind", ["schema:Recipe", "http://schema.org/Recipe", "https://schema.org/Recipe"])
+def test_type에_접두어나_주소가_붙어도_찾는다(kind):
+    recipe = {**fake_recipe(), "@type": kind}
+
+    assert find_recipe(recipe_page(recipe)) == recipe
+
+
+def test_type이_Recipe로_끝나지_않으면_레시피가_아니다():
+    assert find_recipe(page_with_json_ld(json.dumps({"@type": "https://schema.org/RecipeCollection"}))) is None
+
+
 def test_type이_배열이어도_찾는다():
     recipe = {**fake_recipe(), "@type": ["Recipe", "NewsArticle"]}
 

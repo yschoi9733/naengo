@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, datetime
 
 import httpx2
@@ -12,12 +13,13 @@ from fake_site import (
     fake_recipe,
     html,
     list_url,
+    page_with_json_ld,
     recipe_page,
     recipe_url,
     site_routes,
 )
 
-from naengo_ai.collect.collector import CollectResult, collect
+from naengo_ai.collect.collector import MAX_CONSECUTIVE_FAILURES, CollectResult, collect
 from naengo_ai.collect.http import USER_AGENT, PoliteClient, RobotsUnavailable, new_http_client
 from naengo_ai.collect.sites import TenThousandRecipe
 from naengo_ai.collect.store import FetchedPage, PageStatus
@@ -110,11 +112,11 @@ async def test_robots_txt의_crawl_delay가_더_길면_그만큼_쉰다():
     assert all(seconds == 5.0 for seconds in sleep.seconds)
 
 
-def test_간격을_1초_아래로_줄일_수_없다():
-    http = new_http_client()
-    for min_delay, max_delay in [(0.5, 2.0), (float("nan"), 2.0), (1.0, float("inf"))]:
-        with pytest.raises(ValueError):
-            PoliteClient(http, min_delay=min_delay, max_delay=max_delay)
+async def test_간격을_1초_아래로_줄일_수_없다():
+    async with new_http_client() as http:
+        for min_delay, max_delay in [(0.5, 2.0), (float("nan"), 2.0), (1.0, float("inf"))]:
+            with pytest.raises(ValueError):
+                PoliteClient(http, min_delay=min_delay, max_delay=max_delay)
 
 
 async def test_robots_txt가_막은_레시피는_요청하지_않는다():
@@ -229,3 +231,39 @@ async def test_요약에_수와_429_여부가_나온다():
     assert result.summary() == (
         "새로 저장한 페이지 5개(구조 정보 없음 1개, 404 2개), 실패 1개 — 429(요청이 너무 많음)를 받아 멈췄다"
     )
+
+
+async def test_레시피_페이지가_잇달아_실패하면_멈춘다():
+    ids = [str(100 + n) for n in range(MAX_CONSECUTIVE_FAILURES + 2)]
+    web = FakeWeb(site_routes([ids], pages={recipe_url(i): html("", status=403) for i in ids}))
+
+    result = await run(web)
+
+    assert result == CollectResult(failed=MAX_CONSECUTIVE_FAILURES, stopped_by_failures=True)
+    assert not result.ok
+    assert recipe_url(ids[MAX_CONSECUTIVE_FAILURES]) not in web.urls
+    assert result.summary().endswith(f"{MAX_CONSECUTIVE_FAILURES}번 잇달아 실패해 멈췄다")
+
+
+async def test_사이에_성공이_있으면_잇단_실패를_처음부터_센다():
+    failing = [str(100 + n) for n in range(MAX_CONSECUTIVE_FAILURES - 1)]
+    more = [str(200 + n) for n in range(MAX_CONSECUTIVE_FAILURES - 1)]
+    pages = {recipe_url(i): html("", status=500) for i in [*failing, *more]}
+    web = FakeWeb(site_routes([[*failing, "150", *more]], pages=pages))
+
+    result = await run(web)
+
+    assert result == CollectResult(saved=1, failed=2 * (MAX_CONSECUTIVE_FAILURES - 1))
+
+
+@pytest.mark.parametrize("bad", ["가짜\x00설명", "가짜\ud800설명"], ids=["NUL", "짝 없는 서로게이트"])
+async def test_jsonb가_받지_않는_구조_정보는_저장하지_않고_실패로_센다(bad):
+    # 실제 페이지에서는 JSON 안의 \u0000·\ud800 이스케이프로 들어온다
+    block = json.dumps({**fake_recipe(), "description": bad})
+    web = FakeWeb(site_routes([["101", "102"]], pages={recipe_url("101"): html(page_with_json_ld(block))}))
+    store = MemoryStore()
+
+    result = await run(web, store)
+
+    assert result == CollectResult(saved=1, failed=1)
+    assert list(store.pages) == [(SITE.name, "102")]
