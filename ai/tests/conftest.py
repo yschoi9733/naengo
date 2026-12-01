@@ -31,7 +31,11 @@ def alembic_config(url: URL) -> Config:
 def postgres_url() -> Iterator[URL]:
     """마이그레이션을 끝까지 올린 테스트용 Postgres 주소. Docker가 없으면 건너뛴다(CI는 건너뛴 테스트를 실패로 본다)."""
     try:
-        docker.from_env().ping()
+        client = docker.from_env()
+        try:
+            client.ping()
+        finally:
+            client.close()
     except DockerException as e:
         pytest.skip(f"Docker가 없어 DB 테스트를 건너뛴다: {e}")
     with PostgresContainer(POSTGRES_IMAGE, username="naengo", password="naengo", dbname="naengo") as container:

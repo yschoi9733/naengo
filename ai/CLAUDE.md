@@ -10,7 +10,7 @@
 
 ## 코딩 규칙
 
-- 요청을 처리하는 길의 입출력은 모두 async로 부른다. 동기 라이브러리(동기 DB 드라이버·동기 SDK)는 `asyncio.to_thread`로 감싸고, async 함수 안에서 `run_sync`·`asyncio.run`을 부르지 않는다.
+- 요청을 처리하는 길의 입출력은 모두 async로 부른다. 동기 라이브러리(동기 DB 드라이버·동기 SDK)는 `asyncio.to_thread`로 감싸고, async 함수 안에서 끝날 때까지 막고 기다리는 호출(PydanticAI `run_sync`·`asyncio.run`)을 부르지 않는다. SQLAlchemy `AsyncConnection.run_sync`는 막지 않으니 쓴다.
 - 예외를 삼키지 않는다. 실패는 로그에 남기고 Spring에 실패로 돌려준다.
 - 설정과 비밀 값은 `pydantic-settings`로 환경변수에서 읽는다. 로컬 명령(마이그레이션·수집)은 레포 맨 위 `.env`도 읽고, 테스트는 읽지 않는다.
 - DB 스키마는 Alembic(`migrations/versions/`)으로만 바꾼다. 머지된 마이그레이션은 고치지 않고 새로 더한다.

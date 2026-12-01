@@ -68,6 +68,8 @@ class PoliteClient:
             response = await self._send(url)
         except httpx2.HTTPError as e:
             raise RobotsUnavailable(f"{url}: {e!r}") from e
+        # RFC 9309는 4xx를 "제한 없음"으로 보지만, 이슈에서 정한 대로 200이 아니면(넘겨주기·404 포함) 받지 못한 것으로
+        # 보고 멈춘다
         if response.status_code != 200:
             raise RobotsUnavailable(f"{url}: HTTP {response.status_code}")
         # 표준 라이브러리 해석기는 와일드카드(*·$)와 소수 Crawl-delay를 읽지 못해 RFC 9309를 따르는 protego로 읽는다

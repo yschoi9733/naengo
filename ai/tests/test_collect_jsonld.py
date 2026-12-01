@@ -76,3 +76,13 @@ def test_읽지_못한_블록이_있어도_다른_블록에_레시피가_있으�
     recipe = fake_recipe()
 
     assert find_recipe(page_with_json_ld("{망가진", json.dumps(recipe, ensure_ascii=False))) == recipe
+
+
+@pytest.mark.parametrize(
+    "block",
+    ['{"@type": "Recipe", "yield": ' + "1" * 5000 + "}", "[" * 100_000 + "]" * 100_000],
+    ids=["아주 긴 정수", "아주 깊은 중첩"],
+)
+def test_파이썬이_읽지_못하는_JSON도_읽지_못한_블록으로_센다(block):
+    with pytest.raises(JsonLdError):
+        find_recipe(page_with_json_ld(block))

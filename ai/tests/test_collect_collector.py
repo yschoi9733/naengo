@@ -185,14 +185,16 @@ async def test_목록_장에서_429를_받아도_멈춘다():
     assert web.urls[-1] == list_url(2)
 
 
-async def test_목록_장을_읽지_못하면_실패로_세고_멈춘다():
+async def test_목록_장을_읽지_못하면_멈추고_요약에_알린다():
     routes = site_routes([["101"]])
     routes[list_url(2)] = html("", status=503)
     web = FakeWeb(routes)
 
     result = await run(web)
 
-    assert result == CollectResult(saved=1, failed=1)
+    assert result == CollectResult(saved=1, stopped_by_list_page=True)
+    assert not result.ok
+    assert result.summary().endswith("목록 페이지를 읽지 못해 멈췄다")
     assert web.urls[-1] == list_url(2)
 
 
@@ -253,10 +255,9 @@ async def test_차단_안내처럼_구조_정보_없는_페이지가_잇달아_�
 
     result = await run(web, store)
 
-    assert result == CollectResult(
-        saved=MAX_CONSECUTIVE_MISSES, no_recipe=MAX_CONSECUTIVE_MISSES, stopped_by_misses=True
-    )
+    assert result == CollectResult(stopped_by_misses=True)
     assert not result.ok
+    assert store.pages == {}
     assert recipe_url(ids[MAX_CONSECUTIVE_MISSES]) not in web.urls
 
 
@@ -316,3 +317,41 @@ async def test_robots_txt의_와일드카드_규칙과_소수_crawl_delay를_따
     assert recipe_url("103") in web.urls
     assert sleep.seconds
     assert all(seconds == 2.5 for seconds in sleep.seconds)
+
+
+@pytest.mark.parametrize(
+    "stop_route",
+    [httpx2.Response(429), html("", status=503)],
+    ids=["429", "목록 장 실패"],
+)
+async def test_멈추면_아직_저장하지_않은_구조_정보_없음_404_줄은_버린다(stop_route):
+    no_recipe = html("<html><body><p>가짜 안내</p></body></html>")
+    pages = {recipe_url("101"): no_recipe, recipe_url("102"): html("", status=404)}
+    routes = site_routes([["101", "102"]], pages=pages)
+    routes[list_url(2)] = stop_route
+    store = MemoryStore()
+
+    result = await run(FakeWeb(routes), store)
+
+    assert result.saved == 0
+    assert result.stopped
+    assert store.pages == {}
+
+
+async def test_구조_정보를_읽다_예상_못_한_예외가_나도_그_페이지만_실패로_센다(monkeypatch):
+    import naengo_ai.collect.collector as collector
+
+    real = collector.find_recipe
+
+    def flaky(html_text: str):
+        if "가짜 레시피 101" in html_text:
+            raise RuntimeError("가짜 파서 오류")
+        return real(html_text)
+
+    monkeypatch.setattr(collector, "find_recipe", flaky)
+    store = MemoryStore()
+
+    result = await run(FakeWeb(site_routes([["101", "102"]])), store)
+
+    assert result == CollectResult(saved=1, failed=1)
+    assert list(store.pages) == [(SITE.name, "102")]

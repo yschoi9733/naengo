@@ -48,7 +48,10 @@ def parse_recipe_ids(html: str) -> list[str]:
     parser.close()
     ids: list[str] = []
     for href in parser.hrefs:
-        link = urlsplit(urljoin(f"{_BASE_URL}/recipe/list.html", href))
+        try:
+            link = urlsplit(urljoin(f"{_BASE_URL}/recipe/list.html", href))
+        except ValueError:  # "http://[bad"처럼 읽을 수 없는 주소
+            continue
         match = _RECIPE_PATH.fullmatch(link.path)
         if link.netloc == urlsplit(_BASE_URL).netloc and match:
             ids.append(match.group(1))
@@ -77,7 +80,10 @@ class TenThousandRecipe:
                 raise ListPageError(f"{url}: {e!r}") from e
             if response.status_code != 200:
                 raise ListPageError(f"{url}: HTTP {response.status_code}")
-            ids = parse_recipe_ids(response.text)
+            try:
+                ids = parse_recipe_ids(response.text)
+            except Exception as e:
+                raise ListPageError(f"{url}: 목록을 읽다 예외가 났다 ({e!r})") from e
             logger.info("목록 %d장: 레시피 %d개", page, len(ids))
             # 시작 장이 비었으면 마크업이 바뀌었거나 목록 끝을 넘긴 장이라 실패로 알린다. 그 뒤 장이 비면 목록 끝이다
             if not ids and page == start_page:

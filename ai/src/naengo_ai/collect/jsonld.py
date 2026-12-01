@@ -42,10 +42,11 @@ def find_recipe(html: str) -> dict[str, Any] | None:
         try:
             # 문자열 안에 줄바꿈을 그대로 넣는 사이트가 있어 strict=False로 읽는다
             data = json.loads(block, strict=False)
-        except json.JSONDecodeError:
+            recipe = _find_in(data)
+        except (ValueError, RecursionError):
+            # 문법 오류(JSONDecodeError)와 아주 긴 정수(ValueError), 아주 깊은 중첩(RecursionError)
             broken += 1
             continue
-        recipe = _find_in(data)
         if recipe is not None:
             return recipe
     if broken:

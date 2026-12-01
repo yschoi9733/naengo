@@ -24,6 +24,10 @@ def test_같은_사이트의_절대_주소도_읽고_다른_사이트_주소는_
     assert parse_recipe_ids(page) == ["101", "102"]
 
 
+def test_읽을_수_없는_href는_건너뛴다():
+    assert parse_recipe_ids('<a href="http://[bad/recipe/1">x</a>' + list_page(["101"])) == ["101"]
+
+
 async def ids_from(web: FakeWeb, start_page: int) -> list[str]:
     async with new_http_client(web.transport()) as http:
         client = PoliteClient(http, sleep=SleepRecorder())
@@ -67,3 +71,15 @@ async def test_시작_장에서_레시피를_하나도_못_찾으면_ListPageErr
 
     with pytest.raises(ListPageError):
         await ids_from(web, start_page=1)
+
+
+async def test_목록을_읽다_예외가_나면_ListPageError(monkeypatch):
+    import naengo_ai.collect.sites as sites
+
+    def broken(html_text: str) -> list[str]:
+        raise RuntimeError("가짜 파서 오류")
+
+    monkeypatch.setattr(sites, "parse_recipe_ids", broken)
+
+    with pytest.raises(ListPageError):
+        await ids_from(FakeWeb(site_routes([["101"]])), start_page=1)
