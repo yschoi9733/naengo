@@ -38,7 +38,20 @@ jobs:
       - id: sync
         run: uv sync --locked
       - run: uv run ruff check .
-      - run: uv run pytest
+      # Docker가 없으면 DB 테스트가 건너뛰어지니 테스트 전에 먼저 확인한다
+      - name: Docker 확인
+        run: docker info
+      - run: uv run pytest --junit-xml="$RUNNER_TEMP/pytest.xml"
+      # CI에서는 건너뛴 테스트를 허용하지 않는다(Testcontainers가 Docker에 못 붙으면 DB 테스트가 건너뛰어진다)
+      - name: 건너뛴 테스트 확인
+        run: |
+          if grep -q 'skipped="[1-9]' "$RUNNER_TEMP/pytest.xml"; then
+            echo "건너뛴 테스트가 있다 — Docker를 못 찾은 DB 테스트이거나 skip으로 끈 테스트다"
+            exit 1
+          elif [ $? -ne 1 ]; then
+            echo "테스트 결과 파일을 읽지 못했다"
+            exit 1
+          fi
       # 서식은 uv run ruff format .으로 바로 고쳐지니 맨 뒤에 두되, 앞 단계가 실패해도 결과가 함께 보이게 따로 돌린다
       - if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
         run: uv run ruff format --check .
