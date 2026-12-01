@@ -30,24 +30,26 @@
 
 ## 로컬 실행
 
-DB 비밀번호 같은 로컬 값은 레포 맨 위 `.env` 하나에 두고, docker compose와 백엔드(`./gradlew bootRun`)가 같이 읽습니다. 처음 한 번 레포 맨 위에서 만듭니다.
+DB 비밀번호 같은 로컬 값은 레포 맨 위 `.env` 하나에 두고, docker compose, 백엔드(`./gradlew bootRun`), AI 서버의 로컬 명령(마이그레이션·수집)이 같이 읽습니다. 처음 한 번 레포 맨 위에서 만듭니다.
 
 ```bash
 [ -f .env ] || cp .env.example .env   # 이미 있으면 덮어쓰지 않는다
 ```
 
-> 예전 안내대로 `backend/.env`를 만들어 두었다면, 이제 그 파일을 읽는 곳이 없고, 읽지 않는다는 오류도 나지 않습니다. 레포 맨 위로 옮깁니다(`mv backend/.env .env`, 맨 위 `.env`가 이미 있으면 값을 옮겨 적고 `backend/.env`는 지웁니다). 예전처럼 `backend/`에서 `docker compose up -d --wait`를 치면 위 폴더의 compose.yaml을 찾아 세 서비스를 모두 띄우니(backend 컨테이너가 8080을 잡아 bootRun이 뜨지 않습니다), DB만 띄울 때는 아래처럼 `mysql`을 붙입니다.
+> `.env`를 이미 만들어 두었다면 `.env.example`에 새로 생긴 `POSTGRES_PASSWORD` 줄을 `.env`에 옮겨 적습니다. 이 줄이 없으면 Postgres를 띄우지 않는 compose 명령(`docker compose up -d --wait mysql` 등)도 모두 멈춥니다.
 
-띄우는 방법은 두 가지입니다. 서버 코드를 고칠 때는 DB만 Docker로 띄우고 서버는 로컬에서 실행합니다. 세 서버를 한 번에 확인할 때는 backend·ai·MySQL을 compose 명령 한 줄로 띄웁니다. 웹 화면(프론트엔드)은 어느 쪽이든 따로 띄웁니다.
+> 예전 안내대로 `backend/.env`를 만들어 두었다면, 이제 그 파일을 읽는 곳이 없고, 읽지 않는다는 오류도 나지 않습니다. 레포 맨 위로 옮깁니다(`mv backend/.env .env`, 맨 위 `.env`가 이미 있으면 값을 옮겨 적고 `backend/.env`는 지웁니다). 예전처럼 `backend/`에서 `docker compose up -d --wait`를 치면 위 폴더의 compose.yaml을 찾아 모든 서비스를 띄우니(backend 컨테이너가 8080을 잡아 bootRun이 뜨지 않습니다), DB만 띄울 때는 아래처럼 `mysql`을 붙입니다.
+
+띄우는 방법은 두 가지입니다. 서버 코드를 고칠 때는 DB만 Docker로 띄우고 서버는 로컬에서 실행합니다. 서버를 한 번에 확인할 때는 backend·ai·MySQL·Postgres를 compose 명령 한 줄로 띄웁니다. 웹 화면(프론트엔드)은 어느 쪽이든 따로 띄웁니다.
 
 ### 개발할 때: DB만 Docker로
 
 필요한 것: Docker, Java 21, [uv](https://docs.astral.sh/uv/). 백엔드와 AI 서버는 끝나지 않고 터미널을 잡고 있으니, 각각 새 터미널을 열어 레포 맨 위에서 시작합니다.
 
-MySQL
+MySQL(백엔드의 DB)과 Postgres(AI 서버의 DB)
 
 ```bash
-docker compose up -d --wait mysql
+docker compose up -d --wait mysql postgres
 ```
 
 백엔드 (http://localhost:8080)
@@ -64,9 +66,19 @@ cd ai
 uv run uvicorn naengo_ai.main:app --reload --port 8000
 ```
 
-### 한 번에 띄울 때: backend·ai·MySQL을 Docker로
+레시피 수집. Postgres를 띄운 뒤 `ai/`에서 칩니다. 첫 줄은 테이블을 만들고 바꾸는 마이그레이션으로, 처음 한 번과 마이그레이션이 더해졌을 때 칩니다.
 
-필요한 것: Docker. 레포 맨 위에서 칩니다. 이미지를 빌드하고 세 서비스가 준비될 때까지 기다립니다.
+```bash
+cd ai
+uv run alembic upgrade head
+uv run python -m naengo_ai.collect 10000recipe --limit 300
+```
+
+만개의레시피 추천순 목록을 넘기며, 아직 저장하지 않은 레시피 페이지를 300개까지 받아 Postgres의 수집 원본 테이블에 넣습니다. 요청 사이에 1~2초를 쉬어서 300개면 10분쯤 걸립니다. 같은 명령을 다시 치면 저장한 레시피는 건너뛰고 이어서 받고, 목록을 몇째 장부터 볼지는 `--start-page`로 정합니다. 끝나면 저장한 수와 실패한 수를 출력하고, 실패가 있었거나 사이트가 429(요청이 너무 많음)를 돌려줘 멈췄으면 0이 아닌 종료 코드로 끝납니다.
+
+### 한 번에 띄울 때: backend·ai·MySQL·Postgres를 Docker로
+
+필요한 것: Docker. 레포 맨 위에서 칩니다. 이미지를 빌드하고 네 서비스가 준비될 때까지 기다립니다.
 
 ```bash
 docker compose up -d --build --wait
@@ -74,7 +86,7 @@ docker compose up -d --build --wait
 
 백엔드는 http://localhost:8080에 뜹니다. AI 서버는 호스트에 포트를 열지 않고, 백엔드 컨테이너만 compose 안에서 `http://ai:8000`으로 닿습니다.
 
-로컬 `./gradlew bootRun`과 백엔드 컨테이너는 둘 다 8080을 씁니다. 한 번에 띄우기 전에는 bootRun을 끄고, 개발할 때로 돌아갈 때는 서버 컨테이너만 멈춥니다(MySQL은 그대로 둡니다).
+로컬 `./gradlew bootRun`과 백엔드 컨테이너는 둘 다 8080을 씁니다. 한 번에 띄우기 전에는 bootRun을 끄고, 개발할 때로 돌아갈 때는 서버 컨테이너만 멈춥니다(MySQL과 Postgres는 그대로 둡니다).
 
 ```bash
 docker compose stop backend ai
