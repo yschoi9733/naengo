@@ -2,8 +2,10 @@ package com.naengo.ingredient;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import java.text.Normalizer;
+import java.time.Duration;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -35,6 +37,18 @@ class IngredientTests {
 		assertThatThrownBy(() -> Ingredient.create(" ​", List.of(), List.of()))
 			.isInstanceOf(InvalidRequestException.class)
 			.hasMessage("재료 이름이 비어 있습니다.");
+		// 그 밖의 보이지 않는 서식 문자(WORD JOINER, ZWJ, SOFT HYPHEN)
+		assertThat(Ingredient.create("대파⁠‍­", List.of(), List.of()).getName()).isEqualTo("대파");
+	}
+
+	@Test
+	void 가운데에_긴_공백이_든_이름도_바로_길이_오류를_낸다() {
+		String name = "가" + " ".repeat(200_000) + "나";
+
+		assertTimeoutPreemptively(Duration.ofSeconds(2), () -> assertThatThrownBy(
+				() -> Ingredient.create(name, List.of(), List.of()))
+			.isInstanceOf(InvalidRequestException.class)
+			.hasMessage("재료 이름은 50자 이하로 적어 주세요."));
 	}
 
 	@Test
