@@ -91,6 +91,10 @@ public class Ingredient {
 		if (name.isEmpty()) {
 			throw new InvalidRequestException("재료 이름이 비어 있습니다.");
 		}
+		// 짝 없는 서러게이트(JSON의 "\uD800" 등)는 DB에 다른 글자(?)로 들어가 다른 이름과 겹쳐 보이므로 받지 않는다
+		if (name.codePoints().anyMatch(codePoint -> Character.getType(codePoint) == Character.SURROGATE)) {
+			throw new InvalidRequestException("재료 이름에 깨진 글자가 있습니다.");
+		}
 		// DB(VARCHAR)처럼 글자(코드 포인트) 수로 센다
 		if (name.codePointCount(0, name.length()) > MAX_NAME_LENGTH) {
 			throw new InvalidRequestException("재료 이름은 " + MAX_NAME_LENGTH + "자 이하로 적어 주세요.");

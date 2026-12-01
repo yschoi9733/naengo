@@ -16,10 +16,12 @@ import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+import org.springframework.web.util.WebUtils;
 
 /**
  * 컨트롤러까지 온 요청의 오류를 {"message": "..."}로 돌려준다. 스프링 MVC가 내는 오류(없는 주소 404, 받지 않는 요청 방식 405,
@@ -83,6 +85,10 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		if (ex instanceof HttpMediaTypeNotAcceptableException) {
 			return ResponseEntity.status(statusCode).headers(headers).build();
 		}
+		// super는 본문이 없을 때만 500의 원인 예외를 요청에 남겨 관측 지표가 그 예외를 보게 한다. 여기서는 늘 본문을 채우니 직접 남긴다
+		if (statusCode.is5xxServerError()) {
+			request.setAttribute(WebUtils.ERROR_EXCEPTION_ATTRIBUTE, ex, RequestAttributes.SCOPE_REQUEST);
+		}
 		Object errorBody = body instanceof ErrorResponse ? body : new ErrorResponse(ErrorMessages.forStatus(statusCode));
 		return super.handleExceptionInternal(ex, errorBody, headers, statusCode, request);
 	}
@@ -91,12 +97,15 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		return ResponseEntity.status(status).body(new ErrorResponse(message));
 	}
 
-	// 검증 오류가 여럿이면 하나만 돌려준다. 검증기는 오류를 순서 없이 모으니, 요청마다 같은 문구가 나가게 필드 이름 순으로 고른다
+	// 검증 오류가 여럿이면 하나만 돌려준다. 검증기는 오류를 순서 없이 모으니, 요청마다 같은 문구가 나가게 필드 이름 순, 같으면
+	// 문구 순으로 고른다
 	private static ErrorResponse firstMessage(Collection<? extends MessageSourceResolvable> errors,
 			HttpStatusCode status) {
 		return new ErrorResponse(errors.stream()
-			.sorted(Comparator.comparing(
-					(MessageSourceResolvable error) -> error instanceof FieldError field ? field.getField() : ""))
+			.sorted(Comparator
+				.comparing((MessageSourceResolvable error) -> error instanceof FieldError field ? field.getField() : "")
+				.thenComparing(MessageSourceResolvable::getDefaultMessage,
+						Comparator.nullsLast(Comparator.naturalOrder())))
 			.map(MessageSourceResolvable::getDefaultMessage)
 			.filter(Objects::nonNull)
 			.findFirst()

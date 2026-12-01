@@ -112,6 +112,18 @@ class InternalIngredientApiTests {
 	}
 
 	@Test
+	void 이름에_짝_없는_서러게이트가_있으면_400() {
+		// JSON 이스케이프로 온 깨진 글자. Jackson은 짝을 따지지 않고 받는다
+		assertThat(post("/internal/v1/ingredients", "{\"name\": \"대\\uD800파\", \"allergens\": []}"))
+			.hasStatus(HttpStatus.BAD_REQUEST)
+			.bodyJson()
+			.isStrictlyEqualTo("""
+					{"message": "재료 이름에 깨진 글자가 있습니다."}
+					""");
+		assertThat(list()).isEmpty();
+	}
+
+	@Test
 	void 한_요청_안에서_이름이_겹치면_400() {
 		assertThat(post("/internal/v1/ingredients", """
 				{"name": "대파", "aliases": ["파", "대파"], "allergens": []}

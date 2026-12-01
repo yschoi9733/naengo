@@ -89,6 +89,15 @@ class IngredientTests {
 	}
 
 	@Test
+	void 짝_없는_서러게이트가_든_이름은_받지_않는다() {
+		assertThatThrownBy(() -> Ingredient.create("대\uD800파", List.of(), List.of()))
+			.isInstanceOf(InvalidRequestException.class)
+			.hasMessage("재료 이름에 깨진 글자가 있습니다.");
+		assertThatThrownBy(() -> Ingredient.create("대파", List.of("파\uDC00"), List.of()))
+			.isInstanceOf(InvalidRequestException.class);
+	}
+
+	@Test
 	void 이름은_정렬된_순서로_든다() {
 		// DB에 이름 행을 넣는 순서가 요청마다 같아야 이름이 겹치는 두 요청이 교착하지 않는다
 		assertThat(Ingredient.create("파", List.of("쪽파", "대파"), List.of()).getNames())
