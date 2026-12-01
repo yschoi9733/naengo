@@ -19,7 +19,7 @@
 
 - Lombok은 `@Getter`·`@NoArgsConstructor(access = AccessLevel.PROTECTED)`·`@RequiredArgsConstructor`·`@Slf4j`·`@Builder`만 쓴다. `@Builder`는 클래스가 아니라 생성자에 붙인다. 엔티티에 `@Setter`·`@Data` 금지.
 - 요청·응답 DTO는 `record`로 쓴다.
-- 오류 응답 본문은 `{"message": "..."}` 하나로 맞춘다(요청이 JSON을 받지 않는 406만 본문이 없다). 문구는 화면에 그대로 보이니 사용자가 읽을 말로 쓰고, 검증 애너테이션에도 `message`를 적는다.
+- 오류 응답 본문은 `{"message": "..."}` 하나로 맞춘다(요청의 `Accept`에 JSON이 없으면 이 본문을 쓸 수 없어 상태 코드만 맞춘다). 문구는 화면에 그대로 보이니 사용자가 읽을 말로 쓰고, 검증 애너테이션에도 `message`를 적는다.
 - DB 스키마는 Flyway(`src/main/resources/db/migration/V<번호>__<설명>.sql`)로만 바꾼다. 머지된 마이그레이션은 고치지 않고 새 번호로 더한다(`ddl-auto: validate`).
 - "오늘"과 현재 시각은 주입한 `Clock`(`ClockConfig`, Asia/Seoul)에서만 얻는다. 인자 없는 `now()`(`LocalDate.now()`·`Instant.now()` 등) 직접 호출 금지, `@Scheduled`에는 `zone = "Asia/Seoul"`.
 - 시각 값은 `Instant`, 날짜만이면 `LocalDate`로 두고 `LocalDateTime`으로 시각을 저장하지 않는다.
