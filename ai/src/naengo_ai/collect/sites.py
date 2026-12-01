@@ -6,6 +6,7 @@ from typing import Protocol
 from urllib.parse import urljoin, urlsplit
 
 import httpx2
+from pydantic import BaseModel
 
 from naengo_ai.collect.http import Disallowed, PoliteClient
 
@@ -16,6 +17,11 @@ class ListPageError(Exception):
     """레시피 주소를 찾는 목록 페이지를 읽지 못했다. 다음 주소를 모르니 수집을 멈춘다."""
 
 
+class RecipeLink(BaseModel):
+    recipe_id: str
+    list_page: int  # 이 레시피를 찾은 목록 장. 다시 돌릴 때 --start-page로 쓴다
+
+
 class Site(Protocol):
     """사이트마다 다른 부분(레시피 주소 찾기). 받은 페이지에서 구조 정보를 꺼내는 일은 사이트와 상관없이 같다."""
 
@@ -24,7 +30,7 @@ class Site(Protocol):
 
     def recipe_url(self, recipe_id: str) -> str: ...
 
-    def recipe_ids(self, client: PoliteClient, start_page: int) -> AsyncGenerator[str]: ...
+    def recipe_links(self, client: PoliteClient, start_page: int) -> AsyncGenerator[RecipeLink]: ...
 
 
 _BASE_URL = "https://www.10000recipe.com"
@@ -50,7 +56,8 @@ def parse_recipe_ids(html: str) -> list[str]:
     for href in parser.hrefs:
         try:
             link = urlsplit(urljoin(f"{_BASE_URL}/recipe/list.html", href))
-        except ValueError:  # "http://[bad"처럼 읽을 수 없는 주소
+        except ValueError:
+            logger.warning("목록에서 읽을 수 없는 주소를 건너뛴다: %r", href)
             continue
         match = _RECIPE_PATH.fullmatch(link.path)
         if link.netloc == urlsplit(_BASE_URL).netloc and match:
@@ -68,7 +75,7 @@ class TenThousandRecipe:
     def list_url(self, page: int) -> str:
         return f"{self.base_url}/recipe/list.html?order=reco&page={page}"
 
-    async def recipe_ids(self, client: PoliteClient, start_page: int) -> AsyncGenerator[str]:
+    async def recipe_links(self, client: PoliteClient, start_page: int) -> AsyncGenerator[RecipeLink]:
         """추천순 목록을 start_page장부터 넘기며 레시피 번호를 낸다."""
         previous: list[str] = []
         page = start_page
@@ -92,7 +99,7 @@ class TenThousandRecipe:
             if not ids or ids == previous:
                 return
             for recipe_id in ids:
-                yield recipe_id
+                yield RecipeLink(recipe_id=recipe_id, list_page=page)
             previous = ids
             page += 1
 

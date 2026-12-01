@@ -87,9 +87,9 @@ async def test_다시_돌리면_이미_받은_레시피는_요청하지_않는�
     first, first_web = await run_once()
     second, second_web = await run_once()
 
-    assert first == CollectResult(saved=2, not_found=1)
+    assert first == CollectResult(last_list_page=1, saved=2, not_found=1)
     assert recipe_url("101") in first_web.urls
-    assert second == CollectResult()
+    assert second == CollectResult(last_list_page=1)
     assert not [url for url in second_web.urls if url in (recipe_url("101"), recipe_url("102"))]
 
 

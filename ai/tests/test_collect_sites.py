@@ -32,7 +32,17 @@ async def ids_from(web: FakeWeb, start_page: int) -> list[str]:
     async with new_http_client(web.transport()) as http:
         client = PoliteClient(http, sleep=SleepRecorder())
         await client.load_robots(TenThousandRecipe.base_url)
-        return [recipe_id async for recipe_id in TenThousandRecipe().recipe_ids(client, start_page)]
+        return [link.recipe_id async for link in TenThousandRecipe().recipe_links(client, start_page)]
+
+
+async def test_레시피마다_찾은_목록_장을_함께_낸다():
+    web = FakeWeb(site_routes([["101"], ["102", "103"]]))
+    async with new_http_client(web.transport()) as http:
+        client = PoliteClient(http, sleep=SleepRecorder())
+        await client.load_robots(TenThousandRecipe.base_url)
+        links = [(link.recipe_id, link.list_page) async for link in TenThousandRecipe().recipe_links(client, 1)]
+
+    assert links == [("101", 1), ("102", 2), ("103", 2)]
 
 
 async def test_시작_장부터_빈_장이_나올_때까지_넘긴다():

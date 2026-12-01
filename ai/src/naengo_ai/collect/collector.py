@@ -27,6 +27,7 @@ class CollectResult(BaseModel):
     stopped_by_429: bool = False
     stopped_by_misses: bool = False
     stopped_by_list_page: bool = False
+    last_list_page: int | None = None  # 마지막으로 레시피를 꺼낸 목록 장
 
     @property
     def stopped(self) -> bool:
@@ -41,6 +42,8 @@ class CollectResult(BaseModel):
             f"새로 저장한 페이지 {self.saved}개(구조 정보 없음 {self.no_recipe}개, 404 {self.not_found}개), "
             f"실패 {self.failed}개"
         )
+        if self.last_list_page is not None:
+            text += f", 목록은 {self.last_list_page}장까지 봤다"
         if self.stopped_by_429:
             text += " — 429(요청이 너무 많음)를 받아 멈췄다"
         if self.stopped_by_misses:
@@ -74,8 +77,10 @@ async def collect(
     pending: list[FetchedPage] = []
     misses = 0
     try:
-        async with aclosing(site.recipe_ids(client, start_page)) as recipe_ids:
-            async for recipe_id in recipe_ids:
+        async with aclosing(site.recipe_links(client, start_page)) as links:
+            async for link in links:
+                result.last_list_page = link.list_page
+                recipe_id = link.recipe_id
                 if recipe_id in seen:
                     continue
                 seen.add(recipe_id)
@@ -107,10 +112,12 @@ async def collect(
                         misses += 1
                 if misses >= MAX_CONSECUTIVE_MISSES:
                     logger.error(
-                        "구조 정보를 꺼내지 못한 레시피 페이지가 %d번 잇달아 나와 멈춘다 — "
-                        "막혔거나 사이트가 바뀌었는지 본다(구조 정보 없음·404로 받은 %d개는 저장하지 않는다)",
+                        "구조 정보를 꺼내지 못한 레시피 페이지가 %d번 잇달아 나와 멈춘다. 구조 정보 없음·404로 받은 "
+                        "페이지는 저장하지 않는다: %s. 이 주소들과 위 실패 주소를 열어 보고, 차단 안내면 시간을 두고 "
+                        "다시 돌린다. 정말 없는 레시피면 --start-page %d로 이 목록 장을 건너뛴다",
                         misses,
-                        len(pending),
+                        ", ".join(page.url for page in pending) or "없음",
+                        link.list_page + 1,
                     )
                     result.stopped_by_misses = True
                     break
@@ -165,7 +172,13 @@ async def _receive(client: PoliteClient, url: str) -> tuple[PageStatus, dict[str
         return None
     if recipe is None:
         return PageStatus.NO_RECIPE, None
-    if not jsonb_storable(recipe):
-        logger.warning("구조 정보에 Postgres jsonb가 받지 않는 값(NUL·NaN 등)이 있어 저장하지 않는다: %s", url)
+    try:
+        storable = jsonb_storable(recipe)
+    except RecursionError:
+        storable = False
+    if not storable:
+        logger.warning(
+            "구조 정보에 Postgres jsonb가 받지 않는 값(NUL·NaN·아주 깊은 중첩 등)이 있어 저장하지 않는다: %s", url
+        )
         return None
     return PageStatus.EXTRACTED, recipe

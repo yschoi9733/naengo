@@ -78,7 +78,7 @@ async def test_받은_페이지를_상태별로_저장하고_사진_영상은_�
 
     result = await run(web, store)
 
-    assert result == CollectResult(saved=3, no_recipe=1, not_found=1)
+    assert result == CollectResult(last_list_page=1, saved=3, no_recipe=1, not_found=1)
     assert result.ok
     pages = store.pages
     assert pages[(SITE.name, "101")].status is PageStatus.EXTRACTED
@@ -146,7 +146,7 @@ async def test_페이지_하나가_실패해도_다음으로_넘어가고_실패
 
     result = await run(web, store)
 
-    assert result == CollectResult(saved=1, failed=3)
+    assert result == CollectResult(last_list_page=1, saved=1, failed=3)
     assert not result.ok
     assert list(store.pages) == [(SITE.name, "104")]
     assert f"{TenThousandRecipe.base_url}/index.html" not in web.urls
@@ -159,7 +159,7 @@ async def test_읽지_못한_구조_정보는_없다고_저장하지_않고_실�
 
     result = await run(web, store)
 
-    assert result == CollectResult(failed=1)
+    assert result == CollectResult(last_list_page=1, failed=1)
     assert store.pages == {}
 
 
@@ -169,7 +169,7 @@ async def test_429를_받으면_더_보내지_않고_멈춘다():
 
     result = await run(web, store)
 
-    assert result == CollectResult(saved=1, stopped_by_429=True)
+    assert result == CollectResult(last_list_page=1, saved=1, stopped_by_429=True)
     assert not result.ok
     assert web.urls[-1] == recipe_url("102")
 
@@ -181,7 +181,7 @@ async def test_목록_장에서_429를_받아도_멈춘다():
 
     result = await run(web)
 
-    assert result == CollectResult(saved=1, stopped_by_429=True)
+    assert result == CollectResult(last_list_page=1, saved=1, stopped_by_429=True)
     assert web.urls[-1] == list_url(2)
 
 
@@ -192,7 +192,7 @@ async def test_목록_장을_읽지_못하면_멈추고_요약에_알린다():
 
     result = await run(web)
 
-    assert result == CollectResult(saved=1, stopped_by_list_page=True)
+    assert result == CollectResult(last_list_page=1, saved=1, stopped_by_list_page=True)
     assert not result.ok
     assert result.summary().endswith("목록 페이지를 읽지 못해 멈췄다")
     assert web.urls[-1] == list_url(2)
@@ -223,7 +223,7 @@ async def test_limit만큼_저장하면_다음_페이지를_요청하지_않는�
 
     result = await run(web, limit=2)
 
-    assert result == CollectResult(saved=2, not_found=1)
+    assert result == CollectResult(last_list_page=1, saved=2, not_found=1)
     assert web.urls == [ROBOTS_URL, list_url(1), recipe_url("101"), recipe_url("102")]
 
 
@@ -241,7 +241,7 @@ async def test_레시피_페이지가_잇달아_실패하면_멈춘다():
 
     result = await run(web)
 
-    assert result == CollectResult(failed=MAX_CONSECUTIVE_MISSES, stopped_by_misses=True)
+    assert result == CollectResult(last_list_page=1, failed=MAX_CONSECUTIVE_MISSES, stopped_by_misses=True)
     assert not result.ok
     assert recipe_url(ids[MAX_CONSECUTIVE_MISSES]) not in web.urls
     assert result.summary().endswith(f"{MAX_CONSECUTIVE_MISSES}번 잇달아 나와 멈췄다")
@@ -255,7 +255,7 @@ async def test_차단_안내처럼_구조_정보_없는_페이지가_잇달아_�
 
     result = await run(web, store)
 
-    assert result == CollectResult(stopped_by_misses=True)
+    assert result == CollectResult(last_list_page=1, stopped_by_misses=True)
     assert not result.ok
     assert store.pages == {}
     assert recipe_url(ids[MAX_CONSECUTIVE_MISSES]) not in web.urls
@@ -271,7 +271,10 @@ async def test_사이에_구조_정보를_꺼낸_페이지가_있으면_처음�
     result = await run(web)
 
     assert result == CollectResult(
-        saved=MAX_CONSECUTIVE_MISSES, not_found=MAX_CONSECUTIVE_MISSES - 1, failed=MAX_CONSECUTIVE_MISSES - 1
+        last_list_page=1,
+        saved=MAX_CONSECUTIVE_MISSES,
+        not_found=MAX_CONSECUTIVE_MISSES - 1,
+        failed=MAX_CONSECUTIVE_MISSES - 1,
     )
 
 
@@ -288,7 +291,7 @@ async def test_jsonb가_받지_않는_구조_정보는_저장하지_않고_실�
 
     result = await run(web, store)
 
-    assert result == CollectResult(saved=1, failed=1)
+    assert result == CollectResult(last_list_page=1, saved=1, failed=1)
     assert list(store.pages) == [(SITE.name, "102")]
 
 
@@ -353,5 +356,36 @@ async def test_구조_정보를_읽다_예상_못_한_예외가_나도_그_페�
 
     result = await run(FakeWeb(site_routes([["101", "102"]])), store)
 
-    assert result == CollectResult(saved=1, failed=1)
+    assert result == CollectResult(last_list_page=1, saved=1, failed=1)
     assert list(store.pages) == [(SITE.name, "102")]
+
+
+def test_요약에_목록을_몇_장까지_봤는지_나온다():
+    assert CollectResult(saved=3, last_list_page=7).summary() == (
+        "새로 저장한 페이지 3개(구조 정보 없음 0개, 404 0개), 실패 0개, 목록은 7장까지 봤다"
+    )
+
+
+async def test_아주_깊게_중첩된_구조_정보는_저장하지_않고_실패로_센다():
+    nested: list = []
+    for _ in range(2000):
+        nested = [nested]
+    block = json.dumps({**fake_recipe(), "recipeInstructions": "__N__"}).replace('"__N__"', json.dumps(nested))
+    web = FakeWeb(site_routes([["101", "102"]], pages={recipe_url("101"): html(page_with_json_ld(block))}))
+    store = MemoryStore()
+
+    result = await run(web, store)
+
+    assert result == CollectResult(last_list_page=1, saved=1, failed=1)
+    assert list(store.pages) == [(SITE.name, "102")]
+
+
+async def test_잇단_실패로_멈추면_건너뛸_목록_장과_저장하지_않은_주소를_로그로_알린다(caplog):
+    ids = [str(100 + n) for n in range(MAX_CONSECUTIVE_MISSES)]
+    pages = {recipe_url(i): html("", status=404) for i in ids}
+    routes = site_routes([["90"], ids], pages=pages)
+
+    await run(FakeWeb(routes))
+
+    assert "--start-page 3" in caplog.text
+    assert recipe_url(ids[0]) in caplog.text
