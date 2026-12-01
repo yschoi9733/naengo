@@ -14,9 +14,9 @@ from naengo_ai.collect.store import FetchedPage, PageStatus, PageStore, jsonb_st
 
 logger = logging.getLogger(__name__)
 
-# 레시피 페이지가 이만큼 잇달아 실패하면 막혔거나 사이트가 바뀐 것으로 보고 멈춘다
-# (두면 limit을 못 채운 채 목록 끝까지 돈다)
-MAX_CONSECUTIVE_FAILURES = 5
+# 구조 정보를 꺼내지 못한 레시피 페이지(실패·구조 정보 없음·404)가 이만큼 잇달아 나오면 막혔거나 사이트가 바뀐 것으로
+# 보고 멈춘다. 두면 차단 안내 페이지를 "구조 정보 없음"으로 계속 저장하거나, limit을 못 채운 채 목록 끝까지 돈다
+MAX_CONSECUTIVE_MISSES = 5
 
 
 class CollectResult(BaseModel):
@@ -25,11 +25,11 @@ class CollectResult(BaseModel):
     not_found: int = 0
     failed: int = 0
     stopped_by_429: bool = False
-    stopped_by_failures: bool = False
+    stopped_by_misses: bool = False
 
     @property
     def ok(self) -> bool:
-        return self.failed == 0 and not self.stopped_by_429
+        return self.failed == 0 and not self.stopped_by_429 and not self.stopped_by_misses
 
     def summary(self) -> str:
         text = (
@@ -38,8 +38,8 @@ class CollectResult(BaseModel):
         )
         if self.stopped_by_429:
             text += " — 429(요청이 너무 많음)를 받아 멈췄다"
-        if self.stopped_by_failures:
-            text += f" — 레시피 페이지가 {MAX_CONSECUTIVE_FAILURES}번 잇달아 실패해 멈췄다"
+        if self.stopped_by_misses:
+            text += f" — 구조 정보를 꺼내지 못한 레시피 페이지가 {MAX_CONSECUTIVE_MISSES}번 잇달아 나와 멈췄다"
         return text
 
 
@@ -62,7 +62,7 @@ async def collect(
     await client.load_robots(site.base_url)
     result = CollectResult()
     seen: set[str] = set()
-    consecutive_failures = 0
+    misses = 0
     try:
         async with aclosing(site.recipe_ids(client, start_page)) as recipe_ids:
             async for recipe_id in recipe_ids:
@@ -76,32 +76,35 @@ async def collect(
                     logger.info("robots.txt가 막은 주소라 건너뛴다: %s", url)
                     continue
                 received = await _receive(client, url)
+                status = None
                 if received is None:
                     result.failed += 1
-                    consecutive_failures += 1
-                    if consecutive_failures >= MAX_CONSECUTIVE_FAILURES:
-                        logger.error("레시피 페이지가 %d번 잇달아 실패해 멈춘다", consecutive_failures)
-                        result.stopped_by_failures = True
-                        break
-                    continue
-                consecutive_failures = 0
-                status, recipe = received
-                page = FetchedPage(
-                    source=site.name,
-                    source_recipe_id=recipe_id,
-                    url=url,
-                    fetched_at=now(),
-                    status=status,
-                    recipe=recipe,
-                )
-                if not await store.add(page):
-                    continue
-                logger.info("저장했다: %s (%s)", url, status)
-                result.saved += 1
-                if status is PageStatus.NO_RECIPE:
-                    result.no_recipe += 1
-                elif status is PageStatus.NOT_FOUND:
-                    result.not_found += 1
+                else:
+                    status, recipe = received
+                    page = FetchedPage(
+                        source=site.name,
+                        source_recipe_id=recipe_id,
+                        url=url,
+                        fetched_at=now(),
+                        status=status,
+                        recipe=recipe,
+                    )
+                    if await store.add(page):
+                        logger.info("저장했다: %s (%s)", url, status)
+                        result.saved += 1
+                        if status is PageStatus.NO_RECIPE:
+                            result.no_recipe += 1
+                        elif status is PageStatus.NOT_FOUND:
+                            result.not_found += 1
+                misses = 0 if status is PageStatus.EXTRACTED else misses + 1
+                if misses >= MAX_CONSECUTIVE_MISSES:
+                    logger.error(
+                        "구조 정보를 꺼내지 못한 레시피 페이지가 %d번 잇달아 나와 멈춘다 — "
+                        "막혔거나 사이트가 바뀌었는지 본다",
+                        misses,
+                    )
+                    result.stopped_by_misses = True
+                    break
                 if result.saved >= limit:
                     break
     except TooManyRequests as e:
@@ -110,6 +113,9 @@ async def collect(
     except ListPageError as e:
         logger.error("목록 페이지를 읽지 못해 멈춘다: %s", e)
         result.failed += 1
+    except Exception:
+        logger.error("수집이 중간에 멈췄다. 그때까지: %s", result.summary())
+        raise
     return result
 
 

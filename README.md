@@ -52,6 +52,8 @@ MySQL(백엔드의 DB)과 Postgres(AI 서버의 DB)
 docker compose up -d --wait mysql postgres
 ```
 
+호스트에서 이미 5432를 쓰고 있으면(로컬에 설치한 Postgres 등) `.env`에 `POSTGRES_PORT=15432`처럼 다른 포트를 적습니다. AI 서버의 명령도 같은 값으로 붙습니다.
+
 백엔드 (http://localhost:8080)
 
 ```bash

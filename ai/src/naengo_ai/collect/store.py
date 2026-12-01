@@ -1,3 +1,4 @@
+import math
 from datetime import datetime
 from enum import StrEnum
 from typing import Any, Protocol
@@ -38,7 +39,9 @@ class RawRecipePage(Base):
 
 
 def jsonb_storable(value: Any) -> bool:
-    """Postgres jsonb는 NUL 문자와, UTF-8로 바꿀 수 없는 짝 없는 서로게이트(\\ud800 등)가 든 문자열을 받지 않는다."""
+    """Postgres jsonb는 NUL 문자, UTF-8로 바꿀 수 없는 짝 없는 서로게이트(\\ud800 등), NaN·Infinity를 받지 않는다."""
+    if isinstance(value, float):
+        return math.isfinite(value)
     if isinstance(value, str):
         if "\x00" in value:
             return False

@@ -3,6 +3,7 @@ import asyncio
 import logging
 import sys
 
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from naengo_ai.collect.collector import collect
@@ -59,7 +60,16 @@ async def run(args: argparse.Namespace, settings: DatabaseSettings) -> int:
     engine = create_async_engine(settings.url())
     try:
         store = PostgresPageStore(engine)
-        await store.check_ready()
+        try:
+            await store.check_ready()
+        except (DBAPIError, OSError) as e:
+            print(
+                "Postgres에 붙지 못했거나 수집 원본 테이블이 없다 — 레포 맨 위에서 "
+                "docker compose up -d --wait postgres, ai/에서 uv run alembic upgrade head를 먼저 친다\n"
+                f"{e!r}",
+                file=sys.stderr,
+            )
+            return 1
         async with new_http_client() as http:
             client = PoliteClient(http, min_delay=args.min_delay, max_delay=args.max_delay)
             try:

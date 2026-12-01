@@ -2,9 +2,9 @@ import asyncio
 import math
 import random
 from collections.abc import Awaitable, Callable
-from urllib.robotparser import RobotFileParser
 
 import httpx2
+from protego import Protego
 
 USER_AGENT = "NaengoBot"
 MIN_DELAY_SECONDS = 1.0
@@ -60,7 +60,7 @@ class PoliteClient:
         self._uniform = uniform
         self._lock = asyncio.Lock()
         self._requested = False
-        self._robots: RobotFileParser | None = None
+        self._robots: Protego | None = None
 
     async def load_robots(self, base_url: str) -> None:
         url = f"{base_url}/robots.txt"
@@ -70,18 +70,18 @@ class PoliteClient:
             raise RobotsUnavailable(f"{url}: {e!r}") from e
         if response.status_code != 200:
             raise RobotsUnavailable(f"{url}: HTTP {response.status_code}")
-        robots = RobotFileParser(url)
-        robots.parse(response.text.splitlines())
+        # 표준 라이브러리 해석기는 와일드카드(*·$)와 소수 Crawl-delay를 읽지 못해 RFC 9309를 따르는 protego로 읽는다
+        robots = Protego.parse(response.text)
         crawl_delay = robots.crawl_delay(USER_AGENT)
         if crawl_delay is not None:
-            self._min_delay = max(self._min_delay, float(crawl_delay))
+            self._min_delay = max(self._min_delay, crawl_delay)
             self._max_delay = max(self._max_delay, self._min_delay)
         self._robots = robots
 
     def allowed(self, url: str) -> bool:
         if self._robots is None:
             raise RuntimeError("load_robots를 먼저 부른다")
-        return self._robots.can_fetch(USER_AGENT, url)
+        return self._robots.can_fetch(url, USER_AGENT)
 
     async def get(self, url: str) -> httpx2.Response:
         if not self.allowed(url):

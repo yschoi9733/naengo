@@ -34,6 +34,7 @@ async def run_async_migrations() -> None:
     engine = create_async_engine(database_url(), poolclass=pool.NullPool)
     try:
         async with engine.connect() as connection:
+            # 요청을 처리하는 길이 아니라 명령으로 한 번 도는 마이그레이션이고, Alembic이 동기라 run_sync로 넘긴다
             await connection.run_sync(run_migrations)
     finally:
         await engine.dispose()

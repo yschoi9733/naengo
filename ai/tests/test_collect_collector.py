@@ -19,7 +19,7 @@ from fake_site import (
     site_routes,
 )
 
-from naengo_ai.collect.collector import MAX_CONSECUTIVE_FAILURES, CollectResult, collect
+from naengo_ai.collect.collector import MAX_CONSECUTIVE_MISSES, CollectResult, collect
 from naengo_ai.collect.http import USER_AGENT, PoliteClient, RobotsUnavailable, new_http_client
 from naengo_ai.collect.sites import TenThousandRecipe
 from naengo_ai.collect.store import FetchedPage, PageStatus
@@ -234,29 +234,51 @@ async def test_요약에_수와_429_여부가_나온다():
 
 
 async def test_레시피_페이지가_잇달아_실패하면_멈춘다():
-    ids = [str(100 + n) for n in range(MAX_CONSECUTIVE_FAILURES + 2)]
+    ids = [str(100 + n) for n in range(MAX_CONSECUTIVE_MISSES + 2)]
     web = FakeWeb(site_routes([ids], pages={recipe_url(i): html("", status=403) for i in ids}))
 
     result = await run(web)
 
-    assert result == CollectResult(failed=MAX_CONSECUTIVE_FAILURES, stopped_by_failures=True)
+    assert result == CollectResult(failed=MAX_CONSECUTIVE_MISSES, stopped_by_misses=True)
     assert not result.ok
-    assert recipe_url(ids[MAX_CONSECUTIVE_FAILURES]) not in web.urls
-    assert result.summary().endswith(f"{MAX_CONSECUTIVE_FAILURES}번 잇달아 실패해 멈췄다")
+    assert recipe_url(ids[MAX_CONSECUTIVE_MISSES]) not in web.urls
+    assert result.summary().endswith(f"{MAX_CONSECUTIVE_MISSES}번 잇달아 나와 멈췄다")
 
 
-async def test_사이에_성공이_있으면_잇단_실패를_처음부터_센다():
-    failing = [str(100 + n) for n in range(MAX_CONSECUTIVE_FAILURES - 1)]
-    more = [str(200 + n) for n in range(MAX_CONSECUTIVE_FAILURES - 1)]
-    pages = {recipe_url(i): html("", status=500) for i in [*failing, *more]}
-    web = FakeWeb(site_routes([[*failing, "150", *more]], pages=pages))
+async def test_차단_안내처럼_구조_정보_없는_페이지가_잇달아_오면_멈춘다():
+    ids = [str(100 + n) for n in range(MAX_CONSECUTIVE_MISSES + 2)]
+    blocked = html("<html><body><p>가짜 접근 제한 안내</p></body></html>")
+    store = MemoryStore()
+    web = FakeWeb(site_routes([ids], pages={recipe_url(i): blocked for i in ids}))
+
+    result = await run(web, store)
+
+    assert result == CollectResult(
+        saved=MAX_CONSECUTIVE_MISSES, no_recipe=MAX_CONSECUTIVE_MISSES, stopped_by_misses=True
+    )
+    assert not result.ok
+    assert recipe_url(ids[MAX_CONSECUTIVE_MISSES]) not in web.urls
+
+
+async def test_사이에_구조_정보를_꺼낸_페이지가_있으면_처음부터_센다():
+    first = [str(100 + n) for n in range(MAX_CONSECUTIVE_MISSES - 1)]
+    second = [str(200 + n) for n in range(MAX_CONSECUTIVE_MISSES - 1)]
+    pages = {recipe_url(i): html("", status=500) for i in first}
+    pages |= {recipe_url(i): html("", status=404) for i in second}
+    web = FakeWeb(site_routes([[*first, "150", *second]], pages=pages))
 
     result = await run(web)
 
-    assert result == CollectResult(saved=1, failed=2 * (MAX_CONSECUTIVE_FAILURES - 1))
+    assert result == CollectResult(
+        saved=MAX_CONSECUTIVE_MISSES, not_found=MAX_CONSECUTIVE_MISSES - 1, failed=MAX_CONSECUTIVE_MISSES - 1
+    )
 
 
-@pytest.mark.parametrize("bad", ["가짜\x00설명", "가짜\ud800설명"], ids=["NUL", "짝 없는 서로게이트"])
+@pytest.mark.parametrize(
+    "bad",
+    ["가짜\x00설명", "가짜\ud800설명", float("nan"), float("inf")],
+    ids=["NUL", "짝 없는 서로게이트", "NaN", "Infinity"],
+)
 async def test_jsonb가_받지_않는_구조_정보는_저장하지_않고_실패로_센다(bad):
     # 실제 페이지에서는 JSON 안의 \u0000·\ud800 이스케이프로 들어온다
     block = json.dumps({**fake_recipe(), "description": bad})
@@ -267,3 +289,30 @@ async def test_jsonb가_받지_않는_구조_정보는_저장하지_않고_실�
 
     assert result == CollectResult(saved=1, failed=1)
     assert list(store.pages) == [(SITE.name, "102")]
+
+
+async def test_저장하다_예외가_나면_그때까지의_요약을_로그에_남기고_예외는_그대로_낸다(caplog):
+    class BrokenStore(MemoryStore):
+        async def add(self, page: FetchedPage) -> bool:
+            if page.source_recipe_id == "102":
+                raise RuntimeError("가짜 DB 오류")
+            return await super().add(page)
+
+    web = FakeWeb(site_routes([["101", "102"]]))
+
+    with pytest.raises(RuntimeError, match="가짜 DB 오류"):
+        await run(web, BrokenStore())
+    assert "그때까지: 새로 저장한 페이지 1개" in caplog.text
+
+
+async def test_robots_txt의_와일드카드_규칙과_소수_crawl_delay를_따른다():
+    sleep = SleepRecorder()
+    robots = "User-agent: *\nDisallow: /*/102$\nCrawl-delay: 2.5\n"
+    web = FakeWeb(site_routes([["101", "102", "103"]], robots=robots))
+
+    await run(web, sleep=sleep)
+
+    assert recipe_url("102") not in web.urls
+    assert recipe_url("103") in web.urls
+    assert sleep.seconds
+    assert all(seconds == 2.5 for seconds in sleep.seconds)
