@@ -49,8 +49,8 @@ public class Ingredient {
 	private String name;
 
 	// 표준 이름까지 담는다. 이름이 모든 재료를 통틀어 겹치지 않는 것은 이 테이블의 기본 키(name)가 지킨다.
-	// 정렬해 두어 이름 행을 늘 같은 순서로 넣는다 — 이름이 겹치는 두 요청이 행을 서로 반대 순서로 넣으면 DB가 교착으로 한쪽을 끊어
-	// 409 대신 500이 난다
+	// 정렬해 두어 이름 행을 늘 같은 순서로 넣는다 — 이름이 겹치는 두 요청이 행을 서로 반대 순서로 잠가 교착하지 않게 한다.
+	// 그 밖의 교착(먼저 넣은 요청이 롤백된 뒤 기다리던 요청끼리)은 IngredientService가 409로 바꾼다
 	@ElementCollection
 	@SortNatural
 	@CollectionTable(name = "ingredient_name", joinColumns = @JoinColumn(name = "ingredient_id"))

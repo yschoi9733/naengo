@@ -3,7 +3,9 @@ package com.naengo.ingredient;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +24,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import com.naengo.TestcontainersConfiguration;
 import com.naengo.common.security.InternalApiProperties;
 
+import tools.jackson.databind.json.JsonMapper;
+
 @Testcontainers(disabledWithoutDocker = true)
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
@@ -39,6 +43,9 @@ class InternalIngredientApiTests {
 
 	@Autowired
 	IngredientRepository ingredientRepository;
+
+	@Autowired
+	JsonMapper jsonMapper;
 
 	@BeforeEach
 	void 사전을_비운다() {
@@ -137,6 +144,33 @@ class InternalIngredientApiTests {
 				.startsWith("이미 쓰인 이름입니다: ");
 		}
 		assertThat(list()).hasSize(1);
+	}
+
+	@Test
+	void JSON을_받지_않는_요청이어도_이름이_겹치면_500이_아니라_409() {
+		create("""
+				{"name": "대파", "allergens": []}
+				""");
+
+		assertThat(post("/internal/v1/ingredients", """
+				{"name": "대파", "allergens": []}
+				""").accept(MediaType.TEXT_PLAIN)).hasStatus(HttpStatus.CONFLICT);
+	}
+
+	@Test
+	void 다른_이름이_100개를_넘으면_400() {
+		List<String> aliases = new ArrayList<>();
+		for (int i = 0; i < 101; i++) {
+			aliases.add("파" + i);
+		}
+
+		assertThat(post("/internal/v1/ingredients",
+				jsonMapper.writeValueAsString(Map.of("name", "대파", "aliases", aliases, "allergens", List.of()))))
+			.hasStatus(HttpStatus.BAD_REQUEST)
+			.bodyJson()
+			.isStrictlyEqualTo("""
+					{"message": "다른 이름은 한 번에 100개까지 보낼 수 있습니다."}
+					""");
 	}
 
 	@Test

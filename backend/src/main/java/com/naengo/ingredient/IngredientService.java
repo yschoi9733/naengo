@@ -6,6 +6,7 @@ import java.util.Set;
 
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,6 +19,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class IngredientService {
+
+	private static final String USED_NAME_RACE = "이미 쓰인 이름이 있습니다. 재료 목록을 다시 받아 확인해 주세요.";
 
 	private final IngredientRepository ingredientRepository;
 
@@ -51,14 +54,18 @@ public class IngredientService {
 		}
 	}
 
-	// 위 확인과 저장 사이에 다른 요청이 같은 이름을 넣으면 DB의 이름 유니크 제약이 막는다. 그것도 409로 돌려준다
+	// 위 확인과 저장 사이에 다른 요청이 같은 이름을 넣으면 DB의 이름 유니크 제약이 막는다. 같은 이름 행을 기다리던 요청끼리 DB가
+	// 교착으로 한쪽을 끊기도 한다(먼저 넣은 요청이 롤백될 때). 둘 다 이름이 겹친 것이니 409로 돌려준다
 	private static void flushRejectingUsedNames(Runnable flush) {
 		try {
 			flush.run();
 		}
+		catch (PessimisticLockingFailureException ex) {
+			throw new ConflictException(USED_NAME_RACE);
+		}
 		catch (DataIntegrityViolationException ex) {
 			if (isUniqueViolation(ex)) {
-				throw new ConflictException("이미 쓰인 이름이 있습니다. 재료 목록을 다시 받아 확인해 주세요.");
+				throw new ConflictException(USED_NAME_RACE);
 			}
 			throw ex;
 		}

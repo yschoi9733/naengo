@@ -14,6 +14,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import com.naengo.common.error.ConflictException;
@@ -35,6 +36,15 @@ class IngredientServiceTests {
 	void 저장하다_이름_유니크_제약에_걸리면_409로_바꾼다() {
 		given(ingredientRepository.findUsedNames(any())).willReturn(List.of());
 		given(ingredientRepository.saveAndFlush(any())).willThrow(violation(ConstraintKind.UNIQUE));
+
+		assertThatThrownBy(() -> ingredientService.create(new CreateIngredientRequest("대파", null, List.of())))
+			.isInstanceOf(ConflictException.class);
+	}
+
+	@Test
+	void 같은_이름을_기다리던_요청끼리_교착으로_끊기면_409로_바꾼다() {
+		given(ingredientRepository.findUsedNames(any())).willReturn(List.of());
+		given(ingredientRepository.saveAndFlush(any())).willThrow(new CannotAcquireLockException("Deadlock found"));
 
 		assertThatThrownBy(() -> ingredientService.create(new CreateIngredientRequest("대파", null, List.of())))
 			.isInstanceOf(ConflictException.class);
