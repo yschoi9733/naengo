@@ -1,10 +1,12 @@
 package com.naengo.ingredient;
 
+import java.sql.SQLException;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 
 import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
@@ -61,7 +63,11 @@ public class IngredientService {
 			flush.run();
 		}
 		catch (PessimisticLockingFailureException ex) {
-			throw new ConflictException(USED_NAME_RACE);
+			// 잠금 대기 시간 초과처럼 이름 겹침과 상관없을 수 있는 잠금 실패는 그대로 던진다
+			if (isDeadlock(ex)) {
+				throw new ConflictException(USED_NAME_RACE);
+			}
+			throw ex;
 		}
 		catch (DataIntegrityViolationException ex) {
 			if (isUniqueViolation(ex)) {
@@ -69,6 +75,12 @@ public class IngredientService {
 			}
 			throw ex;
 		}
+	}
+
+	// MySQL 교착은 오류 코드 1213, SQLState 40001이다
+	private static boolean isDeadlock(PessimisticLockingFailureException ex) {
+		return NestedExceptionUtils.getMostSpecificCause(ex) instanceof SQLException sql
+				&& (sql.getErrorCode() == 1213 || "40001".equals(sql.getSQLState()));
 	}
 
 	static boolean isUniqueViolation(DataIntegrityViolationException ex) {

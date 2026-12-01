@@ -16,6 +16,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 
 import com.naengo.common.error.ConflictException;
 
@@ -44,10 +45,21 @@ class IngredientServiceTests {
 	@Test
 	void 같은_이름을_기다리던_요청끼리_교착으로_끊기면_409로_바꾼다() {
 		given(ingredientRepository.findUsedNames(any())).willReturn(List.of());
-		given(ingredientRepository.saveAndFlush(any())).willThrow(new CannotAcquireLockException("Deadlock found"));
+		given(ingredientRepository.saveAndFlush(any())).willThrow(new CannotAcquireLockException("교착",
+				new SQLException("Deadlock found when trying to get lock", "40001", 1213)));
 
 		assertThatThrownBy(() -> ingredientService.create(new CreateIngredientRequest("대파", null, List.of())))
 			.isInstanceOf(ConflictException.class);
+	}
+
+	@Test
+	void 교착이_아닌_잠금_실패는_그대로_던진다() {
+		given(ingredientRepository.findUsedNames(any())).willReturn(List.of());
+		given(ingredientRepository.saveAndFlush(any())).willThrow(new PessimisticLockingFailureException("대기 시간 초과",
+				new SQLException("Lock wait timeout exceeded", "HY000", 1205)));
+
+		assertThatThrownBy(() -> ingredientService.create(new CreateIngredientRequest("대파", null, List.of())))
+			.isInstanceOf(PessimisticLockingFailureException.class);
 	}
 
 	@Test

@@ -25,6 +25,19 @@ class IngredientTests {
 	}
 
 	@Test
+	void strip이_지우지_않는_앞뒤_공백도_뺀다() {
+		// 줄바꿈 없는 공백(&nbsp;), 폭 없는 공백, BOM, 전각 공백, 줄바꿈
+		Ingredient ingredient = Ingredient.create(" 대파​", List.of("﻿파　", "쪽파\n"), List.of());
+
+		assertThat(ingredient.getNames()).containsExactly("대파", "쪽파", "파");
+		assertThatThrownBy(() -> Ingredient.create("대파", List.of("대파 "), List.of()))
+			.isInstanceOf(InvalidRequestException.class);
+		assertThatThrownBy(() -> Ingredient.create(" ​", List.of(), List.of()))
+			.isInstanceOf(InvalidRequestException.class)
+			.hasMessage("재료 이름이 비어 있습니다.");
+	}
+
+	@Test
 	void 가운데_공백은_그대로_둔다() {
 		assertThat(Ingredient.create("대 파", List.of(), List.of()).getName()).isEqualTo("대 파");
 	}

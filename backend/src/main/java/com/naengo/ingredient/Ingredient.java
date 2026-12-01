@@ -9,6 +9,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
@@ -38,6 +39,11 @@ import lombok.NoArgsConstructor;
 public class Ingredient {
 
 	private static final int MAX_NAME_LENGTH = 50;
+
+	// String.strip()이 지우지 않는 공백도 앞뒤 공백으로 본다 — 웹 페이지에서 긁은 이름에 붙는 줄바꿈 없는 공백(&nbsp;, U+00A0)과
+	// 폭 없는 공백(U+200B, U+FEFF) 등. 남겨 두면 "대파"와 겉보기에 같은 이름이 따로 저장된다
+	private static final Pattern EDGE_BLANKS = Pattern
+		.compile("^[\\p{Z}\\p{Cc}\\u200B\\uFEFF]+|[\\p{Z}\\p{Cc}\\u200B\\uFEFF]+$");
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -87,7 +93,7 @@ public class Ingredient {
 	 * 들어와 이름 겹침 확인을 비켜 가지 않게 NFC로 맞춘다.
 	 */
 	public static String normalizeName(String raw) {
-		String name = Normalizer.normalize(raw, Normalizer.Form.NFC).strip();
+		String name = EDGE_BLANKS.matcher(Normalizer.normalize(raw, Normalizer.Form.NFC)).replaceAll("");
 		if (name.isEmpty()) {
 			throw new InvalidRequestException("재료 이름이 비어 있습니다.");
 		}
@@ -105,7 +111,6 @@ public class Ingredient {
 		}
 	}
 
-	/** 표준 이름과 다른 이름을 모두 담는다. */
 	public SortedSet<String> getNames() {
 		return Collections.unmodifiableSortedSet(names);
 	}

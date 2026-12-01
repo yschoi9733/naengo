@@ -8,4 +8,11 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  */
 @ConfigurationProperties("naengo.internal-api")
 public record InternalApiProperties(String token) {
+
+	// record가 만드는 toString은 값을 그대로 넣어, 로그나 테스트 실패 메시지로 토큰이 샌다
+	@Override
+	public String toString() {
+		return "InternalApiProperties[token=****]";
+	}
+
 }
