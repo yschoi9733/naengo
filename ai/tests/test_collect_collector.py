@@ -435,3 +435,12 @@ async def test_robots_txt의_request_rate를_따른다():
 
     assert sleep.seconds
     assert all(seconds == 5.0 for seconds in sleep.seconds)
+
+
+@pytest.mark.parametrize("robots", ["User-agent: *\nCrawl-delay: 86400\n", "User-agent: *\nRequest-rate: 1/1h\n"])
+async def test_robots_txt가_터무니없이_긴_간격을_요구하면_요청하지_않고_멈춘다(robots):
+    web = FakeWeb(site_routes([["101"]], robots=robots))
+
+    with pytest.raises(RobotsUnavailable):
+        await run(web)
+    assert web.urls == [ROBOTS_URL]

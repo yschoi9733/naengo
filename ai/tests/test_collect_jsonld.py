@@ -98,3 +98,10 @@ def test_type에_매개변수가_붙어도_읽는다():
     page = '<script type="application/ld+json; charset=utf-8">{"@type": "Recipe", "name": "가짜"}</script>'
 
     assert find_recipe(page) == {"@type": "Recipe", "name": "가짜"}
+
+
+def test_mainEntity_안의_레시피를_찾는다():
+    recipe = fake_recipe()
+    block = json.dumps({"@type": "WebPage", "mainEntity": recipe}, ensure_ascii=False)
+
+    assert find_recipe(page_with_json_ld(block)) == recipe

@@ -75,7 +75,7 @@ async def run(args: argparse.Namespace, settings: DatabaseSettings) -> int:
             try:
                 result = await collect(SITES[args.site], client, store, limit=args.limit, start_page=args.start_page)
             except RobotsUnavailable as e:
-                print(f"robots.txt를 받지 못해 수집하지 않고 멈춘다: {e}", file=sys.stderr)
+                print(f"robots.txt를 받지 못했거나 따를 수 없어 수집하지 않고 멈춘다: {e}", file=sys.stderr)
                 return 1
     finally:
         await engine.dispose()

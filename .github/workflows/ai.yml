@@ -47,7 +47,8 @@ jobs:
       # CI에서는 건너뛴 테스트를 허용하지 않는다(Testcontainers가 Docker에 못 붙으면 DB 테스트가 건너뛰어진다)
       - name: 건너뛴 테스트 확인
         run: |
-          if grep -q 'skipped="[1-9]' "$RUNNER_TEMP/pytest.xml"; then
+          # testsuite의 skipped 수에는 xfail도 들어가서, testcase마다 pytest.skip으로 건너뛴 것만 센다
+          if grep -q '<skipped type="pytest.skip"' "$RUNNER_TEMP/pytest.xml"; then
             echo "건너뛴 테스트가 있다 — Docker를 못 찾은 DB 테스트이거나 skip으로 끈 테스트다"
             exit 1
           elif [ $? -ne 1 ]; then

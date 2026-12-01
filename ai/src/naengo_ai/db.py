@@ -19,8 +19,9 @@ class DatabaseSettingsError(RuntimeError):
 
 
 class DatabaseSettings(BaseSettings):
-    # .env에는 MySQL 값(DB_PASSWORD 등)도 들어 있어서 모르는 이름은 넘긴다
-    model_config = SettingsConfigDict(extra="ignore")
+    # .env에는 MySQL 값(DB_PASSWORD 등)도 들어 있어서 모르는 이름은 넘긴다. 빈 값은 compose(${...:-기본값})처럼 없는
+    # 것으로 본다. .env는 한국어 주석이 든 UTF-8 파일이다
+    model_config = SettingsConfigDict(extra="ignore", env_ignore_empty=True, env_file_encoding="utf-8")
 
     postgres_host: str = "localhost"
     postgres_port: int = 5432

@@ -64,3 +64,12 @@ def test_비밀번호가_없으면_마이그레이션은_트레이스백_없이_
 
     with pytest.raises(SystemExit, match="POSTGRES_PASSWORD"):
         command.upgrade(config, "head")
+
+
+def test_env_파일의_빈_값은_없는_것으로_보고_기본값을_쓴다(tmp_path):
+    path = tmp_path / ".env"
+    path.write_text("# 한국어 주석\nPOSTGRES_USER=\nPOSTGRES_PORT=\nPOSTGRES_PASSWORD=pw\n", encoding="utf-8")
+
+    url = load_database_settings(path).url()
+
+    assert (url.username, url.port) == ("naengo", 5432)

@@ -8,11 +8,13 @@ from protego import Protego
 
 USER_AGENT = "NaengoBot"
 MIN_DELAY_SECONDS = 1.0
+# robots.txt가 이보다 긴 간격을 요구하면 따를 수 없는 것으로 보고 수집하지 않는다(몇백 개도 며칠 걸린다)
+MAX_ROBOTS_DELAY_SECONDS = 60.0
 REQUEST_TIMEOUT_SECONDS = 20.0
 
 
 class RobotsUnavailable(Exception):
-    """robots.txt를 받지 못했다. 이때는 페이지를 하나도 요청하지 않는다."""
+    """robots.txt를 받지 못했거나 따를 수 없다. 이때는 페이지를 하나도 요청하지 않는다."""
 
 
 class TooManyRequests(Exception):
@@ -80,6 +82,10 @@ class PoliteClient:
         request_rate = robots.request_rate(USER_AGENT)
         if request_rate is not None and request_rate.requests > 0:
             self._min_delay = max(self._min_delay, request_rate.seconds / request_rate.requests)
+        if self._min_delay > MAX_ROBOTS_DELAY_SECONDS:
+            raise RobotsUnavailable(
+                f"{url}: 요청 간격 {self._min_delay:g}초를 요구한다(따를 수 있는 상한 {MAX_ROBOTS_DELAY_SECONDS:g}초)"
+            )
         self._max_delay = max(self._max_delay, self._min_delay)
         self._robots = robots
 

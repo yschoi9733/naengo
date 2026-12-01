@@ -75,7 +75,8 @@ def _find_in(data: Any) -> dict[str, Any] | None:
     kind = data.get("@type")
     if any(_is_recipe_type(each) for each in (kind if isinstance(kind, list) else [kind])):
         return data
-    return _find_in(data.get("@graph"))
+    # 페이지(WebPage)가 주된 내용으로 레시피를 mainEntity에 담기도 한다
+    return _find_in(data.get("@graph")) or _find_in(data.get("mainEntity"))
 
 
 def _is_recipe_type(kind: Any) -> bool:
