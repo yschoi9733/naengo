@@ -1,5 +1,5 @@
-# 로컬 실행용. 레포 맨 위에서 친다 — backend·ai·MySQL을 한 번에 띄울 때는 `docker compose up -d --build --wait`,
-# 개발할 때 DB만 띄울 때는 `docker compose up -d --wait mysql`(--wait는 healthcheck가 통과할 때까지 기다린다).
+# 로컬 실행용. 레포 맨 위에서 친다 — backend·ai·MySQL·Postgres를 한 번에 띄울 때는 `docker compose up -d --build --wait`,
+# 개발할 때 DB만 띄울 때는 `docker compose up -d --wait mysql postgres`(--wait는 healthcheck가 통과할 때까지 기다린다).
 # 계정·비밀번호는 내 컴퓨터에서만 쓰는 값이다.
 # 프로젝트 이름(name:)은 두지 않는다 — 폴더 이름을 따라가서, 워크트리에서 띄우면 컨테이너·볼륨·이미지가 본 체크아웃과
 # 따로 생긴다(호스트 포트는 같아서 본 체크아웃 것이 떠 있으면 띄울 수 없다).
@@ -57,5 +57,29 @@ services:
       retries: 12
       start_period: 30s
 
+  # AI 서버의 DB. 아직 ai 컨테이너는 DB를 쓰지 않는다(수집기는 로컬에서 명령으로 돌린다). 검색 색인에서 쓸 pgvector가
+  # 든 이미지로 처음부터 띄운다
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg18-trixie
+    environment:
+      POSTGRES_DB: naengo
+      # MySQL처럼 맨 위 .env 값을 쓰고, 비밀번호는 기본값이 없어 없으면 바로 멈춘다. Postgres도 이 값을 데이터 볼륨을 처음
+      # 만들 때만 적용하므로, 바꾼 뒤에는 docker compose down -v로 볼륨을 지우고 다시 띄운다
+      POSTGRES_USER: ${POSTGRES_USER:-naengo}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?.env에 POSTGRES_PASSWORD가 없다 — .env가 없으면 .env.example을 복사하고, 있으면 .env.example의 POSTGRES_PASSWORD 줄을 옮겨 적는다}
+    ports:
+      - "127.0.0.1:5432:5432"
+    # Postgres 18 이미지는 데이터를 /var/lib/postgresql/18/docker에 두어서, 그 위 폴더를 볼륨으로 잡는다
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    # 처음 띄울 때 초기화하는 동안에는 소켓으로만 받으니, TCP(127.0.0.1)로 물어 초기화가 끝난 뒤에 준비된 것으로 본다
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+      start_period: 60s
+
 volumes:
   mysql-data:
+  postgres-data:

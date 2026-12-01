@@ -1,0 +1,63 @@
+from collections.abc import AsyncIterator, Iterator
+from pathlib import Path
+
+import docker
+import pytest
+from alembic import command
+from alembic.config import Config
+from docker.errors import DockerException
+from sqlalchemy import URL, text
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from testcontainers.community.postgres import PostgresContainer
+
+# compose.yaml의 postgres와 같은 이미지
+POSTGRES_IMAGE = "pgvector/pgvector:0.8.7-pg18-trixie"
+ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
+
+
+@pytest.fixture
+def anyio_backend() -> str:
+    return "asyncio"
+
+
+def alembic_config(url: URL) -> Config:
+    config = Config(str(ALEMBIC_INI))
+    config.attributes["url"] = url
+    config.attributes["configure_logger"] = False
+    return config
+
+
+@pytest.fixture(scope="session")
+def postgres_url() -> Iterator[URL]:
+    """마이그레이션을 끝까지 올린 테스트용 Postgres 주소. Docker가 없으면 건너뛴다(CI는 건너뛴 테스트를 실패로 본다)."""
+    try:
+        docker.from_env().ping()
+    except DockerException as e:
+        pytest.skip(f"Docker가 없어 DB 테스트를 건너뛴다: {e}")
+    with PostgresContainer(POSTGRES_IMAGE, username="naengo", password="naengo", dbname="naengo") as container:
+        url = URL.create(
+            "postgresql+asyncpg",
+            username="naengo",
+            password="naengo",
+            host=container.get_container_host_ip(),
+            port=int(container.get_exposed_port(5432)),
+            database="naengo",
+        )
+        command.upgrade(alembic_config(url), "head")
+        yield url
+
+
+@pytest.fixture
+def migration_config(postgres_url: URL) -> Config:
+    return alembic_config(postgres_url)
+
+
+@pytest.fixture
+async def engine(postgres_url: URL) -> AsyncIterator[AsyncEngine]:
+    engine = create_async_engine(postgres_url)
+    try:
+        yield engine
+    finally:
+        async with engine.begin() as connection:
+            await connection.execute(text("TRUNCATE raw_recipe_pages"))
+        await engine.dispose()
