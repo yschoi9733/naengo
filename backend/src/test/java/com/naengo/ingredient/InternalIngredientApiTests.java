@@ -147,14 +147,11 @@ class InternalIngredientApiTests {
 	}
 
 	@Test
-	void JSON을_받지_않는_요청이어도_이름이_겹치면_500이_아니라_409() {
-		create("""
-				{"name": "대파", "allergens": []}
-				""");
-
+	void JSON을_받지_않는_요청은_저장하기_전에_406() {
 		assertThat(post("/internal/v1/ingredients", """
 				{"name": "대파", "allergens": []}
-				""").accept(MediaType.TEXT_PLAIN)).hasStatus(HttpStatus.CONFLICT);
+				""").accept(MediaType.parseMediaType("text/csv"))).hasStatus(HttpStatus.NOT_ACCEPTABLE);
+		assertThat(list()).isEmpty();
 	}
 
 	@Test

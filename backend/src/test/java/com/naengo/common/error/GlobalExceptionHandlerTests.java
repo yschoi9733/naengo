@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -54,6 +55,12 @@ class GlobalExceptionHandlerTests {
 		assertThat(mvc.get().uri("/annotated")).hasStatus(HttpStatus.FORBIDDEN);
 	}
 
+	@Test
+	void JSON을_받지_않는_요청이어도_직접_만든_예외는_500이_아니라_제_상태_코드로_나간다() {
+		// 처리기가 {"message"} 본문을 쓰지 못하면 예외에 붙인 @ResponseStatus로 상태 코드를 정한다
+		assertThat(mvc.get().uri("/conflict").accept(MediaType.TEXT_PLAIN)).hasStatus(HttpStatus.CONFLICT);
+	}
+
 	@RestController
 	static class ThrowingController {
 
@@ -80,6 +87,11 @@ class GlobalExceptionHandlerTests {
 		@GetMapping("/annotated")
 		void annotated() {
 			throw new ForbiddenException();
+		}
+
+		@GetMapping("/conflict")
+		void conflict() {
+			throw new ConflictException("이미 쓰인 이름입니다: 대파");
 		}
 
 	}
