@@ -48,7 +48,7 @@ class SecurityConfig {
 	/**
 	 * /internal/** 밖의 모든 주소(웹 API /api/v1/**, 상태 확인 /actuator/health 등). 로그인을 만들기 전까지 인증 없이 허용한다.
 	 * 그래서 Actuator 엔드포인트를 더 열면(application.yml) 인증 없이 열린다. CSRF 확인은 기본값대로 켜 두어 상태를 바꾸는 요청
-	 * (POST·PUT·DELETE)은 CSRF 토큰 없이 403이다. 웹 쪽 CSRF와 세션은 로그인 이슈에서 정한다.
+	 * (POST·PUT·PATCH·DELETE 등)은 CSRF 토큰 없이 403이다. 웹 쪽 CSRF와 세션은 로그인 이슈에서 정한다.
 	 */
 	@Bean
 	@Order(2)
