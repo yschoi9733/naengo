@@ -18,6 +18,12 @@ spring:
       enum:
         fail-on-numbers-for-enums: true   # 열거형 자리에 숫자(0, "2")가 오면 순번으로 받지 않고 400으로 돌려준다
 
+naengo:
+  internal-api:
+    # AI 서버가 내부 API(/internal/**)를 부를 때 X-Internal-Token 헤더에 싣는 값. 값이 없으면 빈 값이 되어 InternalApiProperties
+    # 검증에서 서버가 뜨지 않는다(`:`를 빼면 설정 바인딩이 못 찾은 ${INTERNAL_API_TOKEN}을 글자 그대로 토큰으로 받는다)
+    token: ${INTERNAL_API_TOKEN:}
+
 # 컨테이너 상태 확인(compose healthcheck)에 /actuator/health만 연다. 웹이 부르는 API가 아니라 /api/v1 아래에 두지 않는다
 management:
   endpoints:

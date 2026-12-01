@@ -1,0 +1,83 @@
+package com.naengo.ingredient;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.text.Normalizer;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+import com.naengo.common.error.ConflictException;
+import com.naengo.common.error.InvalidRequestException;
+
+class IngredientTests {
+
+	@Test
+	void 이름은_앞뒤_공백을_빼고_NFC로_맞춰_저장한다() {
+		String decomposed = Normalizer.normalize("대파", Normalizer.Form.NFD);
+
+		Ingredient ingredient = Ingredient.create(" " + decomposed + "\t", List.of(" 파 "), List.of());
+
+		assertThat(ingredient.getName()).isEqualTo("대파");
+		assertThat(ingredient.getAliases()).containsExactly("파");
+		assertThat(ingredient.getNames()).containsExactlyInAnyOrder("대파", "파");
+	}
+
+	@Test
+	void 가운데_공백은_그대로_둔다() {
+		assertThat(Ingredient.create("대 파", List.of(), List.of()).getName()).isEqualTo("대 파");
+	}
+
+	@Test
+	void 한_요청_안에서_이름이_겹치면_받지_않는다() {
+		assertThatThrownBy(() -> Ingredient.create("대파", List.of(" 대파"), List.of()))
+			.isInstanceOf(InvalidRequestException.class)
+			.hasMessage("요청 안에 같은 이름이 두 번 들어 있습니다: 대파");
+		assertThatThrownBy(() -> Ingredient.create("대파", List.of("파", "파"), List.of()))
+			.isInstanceOf(InvalidRequestException.class);
+	}
+
+	@Test
+	void 앞뒤_공백을_빼면_비는_이름은_받지_않는다() {
+		// 검증 애너테이션(@NotBlank)은 전각 공백을 공백으로 보지 않아 여기까지 온다
+		assertThatThrownBy(() -> Ingredient.create("　", List.of(), List.of()))
+			.isInstanceOf(InvalidRequestException.class);
+	}
+
+	@Test
+	void 이름이_50자를_넘으면_받지_않는다() {
+		assertThat(Ingredient.create("가".repeat(50), List.of(), List.of()).getName()).hasSize(50);
+		assertThatThrownBy(() -> Ingredient.create("가".repeat(51), List.of(), List.of()))
+			.isInstanceOf(InvalidRequestException.class);
+	}
+
+	@Test
+	void 알레르기_코드는_빈_목록도_받고_법령_순서로_돌려준다() {
+		assertThat(Ingredient.create("물", List.of(), List.of()).getAllergens()).isEmpty();
+
+		Ingredient soySauce = Ingredient.create("양조간장", List.of(),
+				List.of(Allergen.WHEAT, Allergen.SOYBEAN, Allergen.WHEAT));
+
+		assertThat(soySauce.getAllergens()).containsExactly(Allergen.SOYBEAN, Allergen.WHEAT);
+	}
+
+	@Test
+	void 다른_이름은_가나다순으로_돌려준다() {
+		Ingredient ingredient = Ingredient.create("대파", List.of("파", "굵은파"), List.of());
+
+		assertThat(ingredient.getAliases()).containsExactly("굵은파", "파");
+	}
+
+	@Test
+	void 다른_이름을_더하고_이미_있는_이름이면_받지_않는다() {
+		Ingredient ingredient = Ingredient.create("대파", List.of("파"), List.of());
+
+		ingredient.addAlias(" 굵은파 ");
+
+		assertThat(ingredient.getAliases()).containsExactly("굵은파", "파");
+		assertThatThrownBy(() -> ingredient.addAlias("대파")).isInstanceOf(ConflictException.class);
+		assertThatThrownBy(() -> ingredient.addAlias("파")).isInstanceOf(ConflictException.class);
+	}
+
+}

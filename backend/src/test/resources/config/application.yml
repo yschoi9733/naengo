@@ -1,0 +1,6 @@
+# 테스트에만 얹는 설정. 테스트는 레포 맨 위 .env를 읽지 않으니(build.gradle) 서버가 뜨는 데 필요한 값을 여기 둔다.
+# 클래스패스 맨 위에 application.yml로 두면 src/main/resources/application.yml을 통째로 가리므로 config/ 아래에 둔다.
+# 환경변수 INTERNAL_API_TOKEN이 아니라 설정 이름을 바로 덮어, 셸에 그 환경변수가 있어도 테스트 값이 바뀌지 않게 한다
+naengo:
+  internal-api:
+    token: test-internal-token

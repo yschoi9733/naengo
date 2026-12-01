@@ -1,0 +1,92 @@
+package com.naengo.common.error;
+
+import java.util.Collection;
+import java.util.Objects;
+
+import org.springframework.context.MessageSourceResolvable;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+
+import lombok.extern.slf4j.Slf4j;
+
+/**
+ * 컨트롤러까지 온 요청의 오류를 모두 {"message": "..."}로 돌려준다. 스프링 MVC가 내는 오류(없는 주소 404, 받지 않는 요청 방식
+ * 405, 읽을 수 없는 본문 400 등)는 ResponseEntityExceptionHandler가 상태 코드를 정하고, 본문만 여기서 바꾼다.
+ * 컨트롤러에 닿기 전에 나는 오류는 내부 토큰 401이면 보안 설정이, 그 밖이면 MessageOnlyErrorAttributes가 같은 모양으로 쓴다.
+ */
+@Slf4j
+@RestControllerAdvice
+class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
+
+	@ExceptionHandler(InvalidRequestException.class)
+	ResponseEntity<ErrorResponse> handleInvalidRequest(InvalidRequestException ex) {
+		return error(HttpStatus.BAD_REQUEST, ex.getMessage());
+	}
+
+	@ExceptionHandler(NotFoundException.class)
+	ResponseEntity<ErrorResponse> handleNotFound(NotFoundException ex) {
+		return error(HttpStatus.NOT_FOUND, ex.getMessage());
+	}
+
+	@ExceptionHandler(ConflictException.class)
+	ResponseEntity<ErrorResponse> handleConflict(ConflictException ex) {
+		return error(HttpStatus.CONFLICT, ex.getMessage());
+	}
+
+	@ExceptionHandler(Exception.class)
+	ResponseEntity<ErrorResponse> handleUnexpected(Exception ex) {
+		log.error("처리하지 못한 예외", ex);
+		return error(HttpStatus.INTERNAL_SERVER_ERROR, ErrorMessages.forStatus(HttpStatus.INTERNAL_SERVER_ERROR));
+	}
+
+	@Override
+	protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,
+			HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+		return handleExceptionInternal(ex, firstMessage(ex.getBindingResult().getAllErrors(), status), headers,
+				status, request);
+	}
+
+	@Override
+	protected ResponseEntity<Object> handleHandlerMethodValidationException(HandlerMethodValidationException ex,
+			HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+		return handleExceptionInternal(ex, firstMessage(ex.getAllErrors(), status), headers, status, request);
+	}
+
+	@Override
+	protected ResponseEntity<Object> handleHttpMessageNotReadable(HttpMessageNotReadableException ex,
+			HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+		return handleExceptionInternal(ex, new ErrorResponse("요청 본문을 읽을 수 없습니다. JSON 형식과 값을 확인해 주세요."),
+				headers, status, request);
+	}
+
+	@Override
+	protected ResponseEntity<Object> handleExceptionInternal(Exception ex, Object body, HttpHeaders headers,
+			HttpStatusCode statusCode, WebRequest request) {
+		Object errorBody = body instanceof ErrorResponse ? body : new ErrorResponse(ErrorMessages.forStatus(statusCode));
+		return super.handleExceptionInternal(ex, errorBody, headers, statusCode, request);
+	}
+
+	private static ResponseEntity<ErrorResponse> error(HttpStatus status, String message) {
+		return ResponseEntity.status(status).body(new ErrorResponse(message));
+	}
+
+	// 검증 오류가 여럿이면 하나만 돌려준다
+	private static ErrorResponse firstMessage(Collection<? extends MessageSourceResolvable> errors,
+			HttpStatusCode status) {
+		return new ErrorResponse(errors.stream()
+			.map(MessageSourceResolvable::getDefaultMessage)
+			.filter(Objects::nonNull)
+			.findFirst()
+			.orElse(ErrorMessages.forStatus(status)));
+	}
+
+}
