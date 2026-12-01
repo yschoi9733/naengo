@@ -1,0 +1,67 @@
+import json
+
+import pytest
+from fake_site import fake_recipe, page_with_json_ld, recipe_page
+
+from naengo_ai.collect.jsonld import JsonLdError, find_recipe
+
+
+def test_객체_하나로_든_레시피를_고치지_않고_꺼낸다():
+    recipe = fake_recipe()
+
+    assert find_recipe(recipe_page(recipe)) == recipe
+
+
+def test_배열_안의_레시피를_찾는다():
+    recipe = fake_recipe()
+    block = json.dumps([{"@type": "BreadcrumbList"}, recipe], ensure_ascii=False)
+
+    assert find_recipe(page_with_json_ld(block)) == recipe
+
+
+def test_graph_안의_레시피를_찾는다():
+    recipe = fake_recipe()
+    block = json.dumps({"@context": "https://schema.org", "@graph": [{"@type": "WebPage"}, recipe]}, ensure_ascii=False)
+
+    assert find_recipe(page_with_json_ld(block)) == recipe
+
+
+def test_type이_배열이어도_찾는다():
+    recipe = {**fake_recipe(), "@type": ["Recipe", "NewsArticle"]}
+
+    assert find_recipe(recipe_page(recipe)) == recipe
+
+
+def test_레시피가_아닌_블록은_건너뛰고_다음_블록에서_찾는다():
+    recipe = fake_recipe()
+    blocks = [json.dumps({"@type": "Organization", "name": "가짜 회사"}), json.dumps(recipe, ensure_ascii=False)]
+
+    assert find_recipe(page_with_json_ld(*blocks)) == recipe
+
+
+def test_문자열_안에_줄바꿈이_그대로_있어도_읽는다():
+    block = '{"@type": "Recipe", "name": "가짜\n레시피"}'
+
+    assert find_recipe(page_with_json_ld(block)) == {"@type": "Recipe", "name": "가짜\n레시피"}
+
+
+def test_type_속성의_대소문자와_공백을_가리지_않는다():
+    page = '<script type=" Application/LD+JSON ">{"@type": "Recipe", "name": "가짜"}</script>'
+
+    assert find_recipe(page) == {"@type": "Recipe", "name": "가짜"}
+
+
+def test_구조_정보가_없거나_레시피가_아니면_None이다():
+    assert find_recipe("<html><body><script>var a = 1;</script></body></html>") is None
+    assert find_recipe(page_with_json_ld(json.dumps({"@type": "WebSite"}))) is None
+
+
+def test_읽지_못한_블록이_있는데_레시피를_못_찾으면_없다고_단정하지_않는다():
+    with pytest.raises(JsonLdError):
+        find_recipe(page_with_json_ld('{"@type": "Recipe", "name": '))
+
+
+def test_읽지_못한_블록이_있어도_다른_블록에_레시피가_있으면_꺼낸다():
+    recipe = fake_recipe()
+
+    assert find_recipe(page_with_json_ld("{망가진", json.dumps(recipe, ensure_ascii=False))) == recipe

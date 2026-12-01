@@ -1,0 +1,33 @@
+import pytest
+
+from naengo_ai.collect.__main__ import parse_args
+
+
+def test_기본값():
+    args = parse_args(["10000recipe", "--limit", "5"])
+
+    assert (args.site, args.limit, args.start_page, args.min_delay, args.max_delay) == ("10000recipe", 5, 1, 1.0, 2.0)
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ["--min-delay", "0.5"],
+        ["--max-delay", "0.9"],
+        ["--min-delay", "nan"],
+        ["--max-delay", "inf"],
+        ["--min-delay", "3", "--max-delay", "2"],
+        ["--start-page", "0"],
+    ],
+)
+def test_잘못된_인자는_받지_않는다(extra):
+    with pytest.raises(SystemExit) as exited:
+        parse_args(["10000recipe", "--limit", "5", *extra])
+    assert exited.value.code == 2
+
+
+@pytest.mark.parametrize("argv", [["10000recipe"], ["10000recipe", "--limit", "0"], ["없는사이트", "--limit", "5"]])
+def test_limit이_없거나_사이트를_모르면_받지_않는다(argv):
+    with pytest.raises(SystemExit) as exited:
+        parse_args(argv)
+    assert exited.value.code == 2

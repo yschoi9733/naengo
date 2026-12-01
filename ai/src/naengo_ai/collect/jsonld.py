@@ -1,0 +1,67 @@
+import json
+from html.parser import HTMLParser
+from typing import Any
+
+_JSON_LD_TYPE = "application/ld+json"
+
+
+class JsonLdError(Exception):
+    """레시피 구조 정보를 찾지 못했는데 읽지 못한 JSON-LD 블록이 있다. "구조 정보가 없다"고 단정할 수 없다."""
+
+
+class _JsonLdBlocks(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.blocks: list[str] = []
+        self._current: list[str] | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "script" and any(
+            name == "type" and (value or "").strip().lower() == _JSON_LD_TYPE for name, value in attrs
+        ):
+            self._current = []
+
+    def handle_data(self, data: str) -> None:
+        if self._current is not None:
+            self._current.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "script" and self._current is not None:
+            self.blocks.append("".join(self._current))
+            self._current = None
+
+
+def find_recipe(html: str) -> dict[str, Any] | None:
+    """페이지의 JSON-LD 블록에서 @type이 Recipe인 첫 객체를 고치지 않고 돌려준다. 없으면 None."""
+    parser = _JsonLdBlocks()
+    parser.feed(html)
+    parser.close()
+    broken = 0
+    for block in parser.blocks:
+        try:
+            # 문자열 안에 줄바꿈을 그대로 넣는 사이트가 있어 strict=False로 읽는다
+            data = json.loads(block, strict=False)
+        except json.JSONDecodeError:
+            broken += 1
+            continue
+        recipe = _find_in(data)
+        if recipe is not None:
+            return recipe
+    if broken:
+        raise JsonLdError(f"JSON으로 읽지 못한 JSON-LD 블록 {broken}개")
+    return None
+
+
+def _find_in(data: Any) -> dict[str, Any] | None:
+    if isinstance(data, list):
+        for item in data:
+            found = _find_in(item)
+            if found is not None:
+                return found
+        return None
+    if not isinstance(data, dict):
+        return None
+    kind = data.get("@type")
+    if "Recipe" in (kind if isinstance(kind, list) else [kind]):
+        return data
+    return _find_in(data.get("@graph"))

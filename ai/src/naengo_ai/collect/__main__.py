@@ -1,0 +1,86 @@
+import argparse
+import asyncio
+import logging
+import sys
+
+from sqlalchemy.ext.asyncio import create_async_engine
+
+from naengo_ai.collect.collector import collect
+from naengo_ai.collect.http import (
+    MIN_DELAY_SECONDS,
+    PoliteClient,
+    RobotsUnavailable,
+    new_http_client,
+    valid_delay,
+)
+from naengo_ai.collect.sites import SITES
+from naengo_ai.collect.store import PostgresPageStore
+from naengo_ai.db import DatabaseSettings, DatabaseSettingsError, load_database_settings
+
+
+def _positive_int(value: str) -> int:
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError(f"1 이상이어야 한다: {value}")
+    return number
+
+
+def _delay(value: str) -> float:
+    seconds = float(value)
+    if not valid_delay(seconds):
+        raise argparse.ArgumentTypeError(f"{MIN_DELAY_SECONDS:g}초 이상의 유한한 값이어야 한다: {value}")
+    return seconds
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="python -m naengo_ai.collect",
+        description="레시피 페이지를 받아 수집 원본 테이블에 저장한다. 이미 저장한 레시피는 다시 요청하지 않는다.",
+    )
+    parser.add_argument("site", choices=sorted(SITES), help="출처 사이트")
+    parser.add_argument(
+        "--limit",
+        type=_positive_int,
+        required=True,
+        help="새로 저장할 최대 줄 수(구조 정보가 없던 페이지와 404였던 페이지도 센다)",
+    )
+    parser.add_argument("--start-page", type=_positive_int, default=1, help="레시피 목록을 몇째 장부터 볼지(기본 1)")
+    parser.add_argument("--min-delay", type=_delay, default=MIN_DELAY_SECONDS, help="요청 사이 최소 간격(초, 기본 1)")
+    parser.add_argument("--max-delay", type=_delay, default=2.0, help="요청 사이 최대 간격(초, 기본 2)")
+    args = parser.parse_args(argv)
+    if args.max_delay < args.min_delay:
+        parser.error("--max-delay가 --min-delay보다 짧다")
+    return args
+
+
+async def run(args: argparse.Namespace, settings: DatabaseSettings) -> int:
+    engine = create_async_engine(settings.url())
+    try:
+        store = PostgresPageStore(engine)
+        await store.check_ready()
+        async with new_http_client() as http:
+            client = PoliteClient(http, min_delay=args.min_delay, max_delay=args.max_delay)
+            try:
+                result = await collect(SITES[args.site], client, store, limit=args.limit, start_page=args.start_page)
+            except RobotsUnavailable as e:
+                print(f"robots.txt를 받지 못해 수집하지 않고 멈춘다: {e}", file=sys.stderr)
+                return 1
+    finally:
+        await engine.dispose()
+    print(result.summary())
+    return 0 if result.ok else 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    try:
+        settings = load_database_settings()
+    except DatabaseSettingsError as e:
+        print(e, file=sys.stderr)
+        return 1
+    return asyncio.run(run(args, settings))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

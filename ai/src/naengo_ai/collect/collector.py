@@ -1,0 +1,121 @@
+import logging
+from collections.abc import Callable
+from contextlib import aclosing
+from datetime import UTC, datetime
+from typing import Any
+
+import httpx2
+from pydantic import BaseModel
+
+from naengo_ai.collect.http import PoliteClient, TooManyRequests
+from naengo_ai.collect.jsonld import JsonLdError, find_recipe
+from naengo_ai.collect.sites import ListPageError, Site
+from naengo_ai.collect.store import FetchedPage, PageStatus, PageStore
+
+logger = logging.getLogger(__name__)
+
+
+class CollectResult(BaseModel):
+    saved: int = 0  # 새로 저장한 줄 수. 아래 두 수도 여기에 들어 있다
+    no_recipe: int = 0
+    not_found: int = 0
+    failed: int = 0
+    stopped_by_429: bool = False
+
+    @property
+    def ok(self) -> bool:
+        return self.failed == 0 and not self.stopped_by_429
+
+    def summary(self) -> str:
+        text = (
+            f"새로 저장한 페이지 {self.saved}개(구조 정보 없음 {self.no_recipe}개, 404 {self.not_found}개), "
+            f"실패 {self.failed}개"
+        )
+        if self.stopped_by_429:
+            text += " — 429(요청이 너무 많음)를 받아 멈췄다"
+        return text
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+async def collect(
+    site: Site,
+    client: PoliteClient,
+    store: PageStore,
+    *,
+    limit: int,
+    start_page: int = 1,
+    now: Callable[[], datetime] = _utc_now,
+) -> CollectResult:
+    """저장하지 않은 레시피 페이지를 받아 limit 줄까지 저장한다. robots.txt를 못 받으면 RobotsUnavailable을 낸다."""
+    if limit < 1:
+        raise ValueError(f"limit은 1 이상이다: {limit}")
+    await client.load_robots(site.base_url)
+    result = CollectResult()
+    seen: set[str] = set()
+    try:
+        async with aclosing(site.recipe_ids(client, start_page)) as recipe_ids:
+            async for recipe_id in recipe_ids:
+                if recipe_id in seen:
+                    continue
+                seen.add(recipe_id)
+                if await store.has(site.name, recipe_id):
+                    continue
+                url = site.recipe_url(recipe_id)
+                if not client.allowed(url):
+                    logger.info("robots.txt가 막은 주소라 건너뛴다: %s", url)
+                    continue
+                received = await _receive(client, url)
+                if received is None:
+                    result.failed += 1
+                    continue
+                status, recipe = received
+                page = FetchedPage(
+                    source=site.name,
+                    source_recipe_id=recipe_id,
+                    url=url,
+                    fetched_at=now(),
+                    status=status,
+                    recipe=recipe,
+                )
+                if not await store.add(page):
+                    continue
+                logger.info("저장했다: %s (%s)", url, status)
+                result.saved += 1
+                if status is PageStatus.NO_RECIPE:
+                    result.no_recipe += 1
+                elif status is PageStatus.NOT_FOUND:
+                    result.not_found += 1
+                if result.saved >= limit:
+                    break
+    except TooManyRequests as e:
+        logger.error("429(요청이 너무 많음)를 받아 멈춘다: %s", e)
+        result.stopped_by_429 = True
+    except ListPageError as e:
+        logger.error("목록 페이지를 읽지 못해 멈춘다: %s", e)
+        result.failed += 1
+    return result
+
+
+async def _receive(client: PoliteClient, url: str) -> tuple[PageStatus, dict[str, Any] | None] | None:
+    """페이지를 받아 저장할 상태와 구조 정보를 돌려준다. 저장하지 않고 다음에 다시 받을 실패면 None."""
+    try:
+        response = await client.get(url)
+    except httpx2.HTTPError as e:
+        logger.warning("받지 못했다: %s (%r)", url, e)
+        return None
+    if response.status_code == 404:
+        return PageStatus.NOT_FOUND, None
+    if response.status_code != 200:
+        logger.warning("받지 못했다: %s (HTTP %d)", url, response.status_code)
+        return None
+    try:
+        recipe = find_recipe(response.text)
+    except JsonLdError as e:
+        logger.warning("구조 정보를 읽지 못했다: %s (%s)", url, e)
+        return None
+    if recipe is None:
+        return PageStatus.NO_RECIPE, None
+    return PageStatus.EXTRACTED, recipe

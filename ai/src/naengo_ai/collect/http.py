@@ -1,0 +1,99 @@
+import asyncio
+import math
+import random
+from collections.abc import Awaitable, Callable
+from urllib.robotparser import RobotFileParser
+
+import httpx2
+
+USER_AGENT = "NaengoBot"
+MIN_DELAY_SECONDS = 1.0
+REQUEST_TIMEOUT_SECONDS = 20.0
+
+
+class RobotsUnavailable(Exception):
+    """robots.txt를 받지 못했다. 이때는 페이지를 하나도 요청하지 않는다."""
+
+
+class TooManyRequests(Exception):
+    """사이트가 429를 돌려줬다. 더 보내지 않고 멈춘다."""
+
+
+class Disallowed(Exception):
+    """robots.txt가 막은 주소다."""
+
+
+def valid_delay(seconds: float) -> bool:
+    return math.isfinite(seconds) and seconds >= MIN_DELAY_SECONDS
+
+
+def new_http_client(transport: httpx2.AsyncBaseTransport | None = None) -> httpx2.AsyncClient:
+    # 넘겨주기(3xx)는 따라가지 않는다 — 넘겨받은 주소는 robots.txt 검사를 거치지 않는다
+    return httpx2.AsyncClient(
+        headers={"User-Agent": USER_AGENT},
+        timeout=REQUEST_TIMEOUT_SECONDS,
+        follow_redirects=False,
+        transport=transport,
+    )
+
+
+class PoliteClient:
+    """한 사이트에 한 번에 하나씩, 요청 사이에 쉬면서 robots.txt가 허락한 주소만 요청한다."""
+
+    def __init__(
+        self,
+        http: httpx2.AsyncClient,
+        *,
+        min_delay: float = MIN_DELAY_SECONDS,
+        max_delay: float = 2.0,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        uniform: Callable[[float, float], float] = random.uniform,
+    ) -> None:
+        if not valid_delay(min_delay) or not valid_delay(max_delay):
+            raise ValueError(f"요청 사이 간격은 {MIN_DELAY_SECONDS:g}초 이상의 유한한 값이다: {min_delay}, {max_delay}")
+        if max_delay < min_delay:
+            raise ValueError(f"최대 간격({max_delay})이 최소 간격({min_delay})보다 짧다")
+        self._http = http
+        self._min_delay = min_delay
+        self._max_delay = max_delay
+        self._sleep = sleep
+        self._uniform = uniform
+        self._lock = asyncio.Lock()
+        self._requested = False
+        self._robots: RobotFileParser | None = None
+
+    async def load_robots(self, base_url: str) -> None:
+        url = f"{base_url}/robots.txt"
+        try:
+            response = await self._send(url)
+        except httpx2.HTTPError as e:
+            raise RobotsUnavailable(f"{url}: {e!r}") from e
+        if response.status_code != 200:
+            raise RobotsUnavailable(f"{url}: HTTP {response.status_code}")
+        robots = RobotFileParser(url)
+        robots.parse(response.text.splitlines())
+        crawl_delay = robots.crawl_delay(USER_AGENT)
+        if crawl_delay is not None:
+            self._min_delay = max(self._min_delay, float(crawl_delay))
+            self._max_delay = max(self._max_delay, self._min_delay)
+        self._robots = robots
+
+    def allowed(self, url: str) -> bool:
+        if self._robots is None:
+            raise RuntimeError("load_robots를 먼저 부른다")
+        return self._robots.can_fetch(USER_AGENT, url)
+
+    async def get(self, url: str) -> httpx2.Response:
+        if not self.allowed(url):
+            raise Disallowed(url)
+        response = await self._send(url)
+        if response.status_code == 429:
+            raise TooManyRequests(url)
+        return response
+
+    async def _send(self, url: str) -> httpx2.Response:
+        async with self._lock:
+            if self._requested:
+                await self._sleep(self._uniform(self._min_delay, self._max_delay))
+            self._requested = True
+            return await self._http.get(url)
