@@ -93,3 +93,12 @@ async def test_목록을_읽다_예외가_나면_ListPageError(monkeypatch):
 
     with pytest.raises(ListPageError):
         await ids_from(FakeWeb(site_routes([["101"]])), start_page=1)
+
+
+async def test_끝을_넘긴_장이_앞_장들을_번갈아_되풀이해도_끝으로_본다():
+    routes = site_routes([["101"], ["102"]])
+    routes[list_url(3)] = html(list_page(["101"]))
+    web = FakeWeb(routes)
+
+    assert await ids_from(web, start_page=1) == ["101", "102"]
+    assert web.urls[-1] == list_url(3)

@@ -3,6 +3,7 @@ from pathlib import Path
 
 import docker
 import pytest
+import yaml
 from alembic import command
 from alembic.config import Config
 from docker.errors import DockerException
@@ -10,9 +11,10 @@ from sqlalchemy import URL, text
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from testcontainers.community.postgres import PostgresContainer
 
-# compose.yaml의 postgres와 같은 이미지
-POSTGRES_IMAGE = "pgvector/pgvector:0.8.7-pg18-trixie"
-ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
+REPO_ROOT = Path(__file__).resolve().parents[2]
+ALEMBIC_INI = REPO_ROOT / "ai" / "alembic.ini"
+# 로컬과 같은 판으로 테스트하도록 compose.yaml의 postgres 이미지를 그대로 쓴다
+POSTGRES_IMAGE: str = yaml.safe_load((REPO_ROOT / "compose.yaml").read_text())["services"]["postgres"]["image"]
 
 
 @pytest.fixture

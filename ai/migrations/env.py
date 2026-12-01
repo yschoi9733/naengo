@@ -6,7 +6,7 @@ from sqlalchemy import URL, Connection, pool
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from naengo_ai.collect.store import RawRecipePage
-from naengo_ai.db import load_database_settings
+from naengo_ai.db import DatabaseSettingsError, load_database_settings
 
 config = context.config
 
@@ -21,7 +21,12 @@ target_metadata = RawRecipePage.metadata
 def database_url() -> URL:
     # 테스트는 Testcontainers 주소를 넘기고, 명령은 환경변수와 레포 맨 위 .env에서 읽는다
     url = config.attributes.get("url")
-    return url if url is not None else load_database_settings().url()
+    if url is not None:
+        return url
+    try:
+        return load_database_settings().url()
+    except DatabaseSettingsError as e:
+        raise SystemExit(str(e)) from e
 
 
 def run_migrations(connection: Connection) -> None:

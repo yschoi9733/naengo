@@ -598,6 +598,7 @@ dependencies = [
 dev = [
     { name = "docker" },
     { name = "pytest" },
+    { name = "pyyaml" },
     { name = "ruff" },
     { name = "testcontainers" },
 ]
@@ -618,6 +619,7 @@ requires-dist = [
 dev = [
     { name = "docker", specifier = ">=7.2.0" },
     { name = "pytest", specifier = ">=9.2.0" },
+    { name = "pyyaml", specifier = ">=6.0.4" },
     { name = "ruff", specifier = ">=0.17.6" },
     { name = "testcontainers", specifier = ">=4.15.0" },
 ]

@@ -77,7 +77,7 @@ class TenThousandRecipe:
 
     async def recipe_links(self, client: PoliteClient, start_page: int) -> AsyncGenerator[RecipeLink]:
         """추천순 목록을 start_page장부터 넘기며 레시피 번호를 낸다."""
-        previous: list[str] = []
+        seen: set[str] = set()
         page = start_page
         while True:
             url = self.list_url(page)
@@ -92,15 +92,16 @@ class TenThousandRecipe:
             except Exception as e:
                 raise ListPageError(f"{url}: 목록을 읽다 예외가 났다 ({e!r})") from e
             logger.info("목록 %d장: 레시피 %d개", page, len(ids))
-            # 시작 장이 비었으면 마크업이 바뀌었거나 목록 끝을 넘긴 장이라 실패로 알린다. 그 뒤 장이 비면 목록 끝이다
+            # 시작 장이 비었으면 마크업이 바뀌었거나 목록 끝을 넘긴 장이라 실패로 알린다
             if not ids and page == start_page:
-                raise ListPageError(f"{url}: 레시피 번호를 하나도 찾지 못했다")
-            # 앞 장을 되풀이해 주더라도 끝없이 돌지 않게 끝으로 본다
-            if not ids or ids == previous:
+                raise ListPageError(f"{url}: 레시피 번호를 하나도 찾지 못했다(마크업이 바뀌었거나 목록 끝을 넘긴 장)")
+            # 빈 장이나, 이번에 이미 본 번호만 있는 장(끝을 넘긴 장에서 앞 장을 되풀이해 주는 경우)이면 목록 끝이다
+            new_ids = [recipe_id for recipe_id in ids if recipe_id not in seen]
+            if not new_ids:
                 return
-            for recipe_id in ids:
+            for recipe_id in new_ids:
+                seen.add(recipe_id)
                 yield RecipeLink(recipe_id=recipe_id, list_page=page)
-            previous = ids
             page += 1
 
 

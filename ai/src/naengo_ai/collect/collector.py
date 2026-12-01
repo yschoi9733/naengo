@@ -114,7 +114,8 @@ async def collect(
                     logger.error(
                         "구조 정보를 꺼내지 못한 레시피 페이지가 %d번 잇달아 나와 멈춘다. 구조 정보 없음·404로 받은 "
                         "페이지는 저장하지 않는다: %s. 이 주소들과 위 실패 주소를 열어 보고, 차단 안내면 시간을 두고 "
-                        "다시 돌린다. 정말 없는 레시피면 --start-page %d로 이 목록 장을 건너뛴다",
+                        "다시 돌린다. 정말 없는 레시피면 --start-page %d로 이 목록 장을 건너뛴다(이 장의 남은 레시피도 "
+                        "건너뛴다)",
                         misses,
                         ", ".join(page.url for page in pending) or "없음",
                         link.list_page + 1,

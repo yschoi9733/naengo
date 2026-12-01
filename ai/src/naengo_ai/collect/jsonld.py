@@ -31,6 +31,13 @@ class _JsonLdBlocks(HTMLParser):
             self.blocks.append("".join(self._current))
             self._current = None
 
+    def close(self) -> None:
+        super().close()
+        # </script> 없이 페이지가 끝나도 그때까지 받은 내용을 블록으로 본다
+        if self._current is not None:
+            self.blocks.append("".join(self._current))
+            self._current = None
+
 
 def find_recipe(html: str) -> dict[str, Any] | None:
     """페이지의 JSON-LD 블록에서 @type이 Recipe인 첫 객체를 고치지 않고 돌려준다. 없으면 None."""

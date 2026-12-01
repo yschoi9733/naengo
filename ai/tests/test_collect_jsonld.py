@@ -86,3 +86,9 @@ def test_읽지_못한_블록이_있어도_다른_블록에_레시피가_있으�
 def test_파이썬이_읽지_못하는_JSON도_읽지_못한_블록으로_센다(block):
     with pytest.raises(JsonLdError):
         find_recipe(page_with_json_ld(block))
+
+
+def test_script가_닫히지_않고_페이지가_끝나도_읽는다():
+    page = '<html><head><script type="application/ld+json">{"@type": "Recipe", "name": "가짜"}'
+
+    assert find_recipe(page) == {"@type": "Recipe", "name": "가짜"}
