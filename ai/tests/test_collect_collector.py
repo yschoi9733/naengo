@@ -66,7 +66,7 @@ async def test_받은_페이지를_상태별로_저장하고_사진_영상은_�
     recipe = fake_recipe()
     web = FakeWeb(
         site_routes(
-            [["101", "102", "103"]],
+            [["102", "103", "101"]],
             pages={
                 recipe_url("101"): html(recipe_page(recipe)),
                 recipe_url("102"): html("<script>alert('레시피 정보가 없습니다.');</script>"),
@@ -78,7 +78,7 @@ async def test_받은_페이지를_상태별로_저장하고_사진_영상은_�
 
     result = await run(web, store)
 
-    assert result == CollectResult(last_list_page=1, saved=3, no_recipe=1, not_found=1)
+    assert result == CollectResult(last_list_page=1, saved=3, no_recipe=1, not_found=1, reached_list_end=True)
     assert result.ok
     pages = store.pages
     assert pages[(SITE.name, "101")].status is PageStatus.EXTRACTED
@@ -87,7 +87,7 @@ async def test_받은_페이지를_상태별로_저장하고_사진_영상은_�
     assert pages[(SITE.name, "102")].recipe is None
     assert pages[(SITE.name, "103")].status is PageStatus.NOT_FOUND
     assert pages[(SITE.name, "101")].fetched_at == NOW
-    assert web.urls == [ROBOTS_URL, list_url(1), recipe_url("101"), recipe_url("102"), recipe_url("103"), list_url(2)]
+    assert web.urls == [ROBOTS_URL, list_url(1), recipe_url("102"), recipe_url("103"), recipe_url("101"), list_url(2)]
     assert not [url for url in web.urls if any(host in url for host in MEDIA_HOSTS)]
     assert {request.headers["User-Agent"] for request in web.requests} == {USER_AGENT}
 
@@ -146,7 +146,7 @@ async def test_페이지_하나가_실패해도_다음으로_넘어가고_실패
 
     result = await run(web, store)
 
-    assert result == CollectResult(last_list_page=1, saved=1, failed=3)
+    assert result == CollectResult(last_list_page=1, saved=1, failed=3, reached_list_end=True)
     assert not result.ok
     assert list(store.pages) == [(SITE.name, "104")]
     assert f"{TenThousandRecipe.base_url}/index.html" not in web.urls
@@ -159,7 +159,7 @@ async def test_읽지_못한_구조_정보는_없다고_저장하지_않고_실�
 
     result = await run(web, store)
 
-    assert result == CollectResult(last_list_page=1, failed=1)
+    assert result == CollectResult(last_list_page=1, failed=1, reached_list_end=True)
     assert store.pages == {}
 
 
@@ -219,12 +219,37 @@ async def test_여러_장에_겹쳐_나온_레시피는_한_번만_요청한다(
 
 
 async def test_limit만큼_저장하면_다음_페이지를_요청하지_않는다():
-    web = FakeWeb(site_routes([["101", "102", "103"]], pages={recipe_url("102"): html("", status=404)}))
+    web = FakeWeb(site_routes([["101", "102", "103", "104"]], pages={recipe_url("102"): html("", status=404)}))
 
-    result = await run(web, limit=2)
+    result = await run(web, limit=3)
+
+    assert result == CollectResult(last_list_page=1, saved=3, not_found=1)
+    assert web.urls == [ROBOTS_URL, list_url(1), recipe_url("101"), recipe_url("102"), recipe_url("103")]
+
+
+async def test_limit을_넘는_줄은_저장하지_않고_다음에_다시_받는다():
+    pages = {recipe_url(i): html("", status=404) for i in ("102", "103")}
+    web = FakeWeb(site_routes([["101", "102", "103", "104", "105"]], pages=pages))
+    store = MemoryStore()
+
+    result = await run(web, store, limit=2)
 
     assert result == CollectResult(last_list_page=1, saved=2, not_found=1)
-    assert web.urls == [ROBOTS_URL, list_url(1), recipe_url("101"), recipe_url("102")]
+    assert sorted(recipe_id for _, recipe_id in store.pages) == ["101", "102"]
+    assert recipe_url("105") not in web.urls
+
+
+async def test_뒤에_구조_정보를_꺼낸_페이지가_없으면_구조_정보_없음_줄은_저장하지_않는다():
+    no_recipe = html("<html><body><p>가짜 안내</p></body></html>")
+    web = FakeWeb(site_routes([["101", "102"]], pages={recipe_url("102"): no_recipe}))
+    store = MemoryStore()
+
+    result = await run(web, store)
+
+    assert result == CollectResult(last_list_page=1, saved=1, reached_list_end=True)
+    assert result.ok
+    assert "목록 끝에 닿았다" in result.summary()
+    assert list(store.pages) == [(SITE.name, "101")]
 
 
 async def test_요약에_수와_429_여부가_나온다():
@@ -266,15 +291,16 @@ async def test_사이에_구조_정보를_꺼낸_페이지가_있으면_처음�
     second = [str(200 + n) for n in range(MAX_CONSECUTIVE_MISSES - 1)]
     pages = {recipe_url(i): html("", status=500) for i in first}
     pages |= {recipe_url(i): html("", status=404) for i in second}
-    web = FakeWeb(site_routes([[*first, "150", *second]], pages=pages))
+    web = FakeWeb(site_routes([[*first, "150", *second, "160"]], pages=pages))
 
     result = await run(web)
 
     assert result == CollectResult(
         last_list_page=1,
-        saved=MAX_CONSECUTIVE_MISSES,
+        saved=MAX_CONSECUTIVE_MISSES + 1,
         not_found=MAX_CONSECUTIVE_MISSES - 1,
         failed=MAX_CONSECUTIVE_MISSES - 1,
+        reached_list_end=True,
     )
 
 
@@ -291,7 +317,7 @@ async def test_jsonb가_받지_않는_구조_정보는_저장하지_않고_실�
 
     result = await run(web, store)
 
-    assert result == CollectResult(last_list_page=1, saved=1, failed=1)
+    assert result == CollectResult(last_list_page=1, saved=1, failed=1, reached_list_end=True)
     assert list(store.pages) == [(SITE.name, "102")]
 
 
@@ -356,7 +382,7 @@ async def test_구조_정보를_읽다_예상_못_한_예외가_나도_그_페�
 
     result = await run(FakeWeb(site_routes([["101", "102"]])), store)
 
-    assert result == CollectResult(last_list_page=1, saved=1, failed=1)
+    assert result == CollectResult(last_list_page=1, saved=1, failed=1, reached_list_end=True)
     assert list(store.pages) == [(SITE.name, "102")]
 
 
@@ -376,7 +402,7 @@ async def test_아주_깊게_중첩된_구조_정보는_저장하지_않고_실�
 
     result = await run(web, store)
 
-    assert result == CollectResult(last_list_page=1, saved=1, failed=1)
+    assert result == CollectResult(last_list_page=1, saved=1, failed=1, reached_list_end=True)
     assert list(store.pages) == [(SITE.name, "102")]
 
 
@@ -389,3 +415,23 @@ async def test_잇단_실패로_멈추면_건너뛸_목록_장과_저장하지_�
 
     assert "--start-page 3" in caplog.text
     assert recipe_url(ids[0]) in caplog.text
+
+
+async def test_robots_txt가_레시피를_잇달아_막으면_멈춘다():
+    ids = [str(100 + n) for n in range(MAX_CONSECUTIVE_MISSES + 2)]
+    web = FakeWeb(site_routes([ids], robots="User-agent: *\nDisallow: /recipe/1\n"))
+
+    result = await run(web)
+
+    assert result == CollectResult(last_list_page=1, stopped_by_misses=True)
+    assert not [url for url in web.urls if url.startswith(f"{TenThousandRecipe.base_url}/recipe/1")]
+
+
+async def test_robots_txt의_request_rate를_따른다():
+    sleep = SleepRecorder()
+    web = FakeWeb(site_routes([["101"]], robots="User-agent: *\nRequest-rate: 1/5s\n"))
+
+    await run(web, sleep=sleep)
+
+    assert sleep.seconds
+    assert all(seconds == 5.0 for seconds in sleep.seconds)

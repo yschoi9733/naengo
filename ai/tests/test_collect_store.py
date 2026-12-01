@@ -79,7 +79,7 @@ async def test_다시_돌리면_이미_받은_레시피는_요청하지_않는�
     store = PostgresPageStore(engine)
 
     async def run_once() -> tuple[CollectResult, FakeWeb]:
-        web = FakeWeb(site_routes([["101", "102"]], pages={recipe_url("102"): html("", status=404)}))
+        web = FakeWeb(site_routes([["102", "101"]], pages={recipe_url("102"): html("", status=404)}))
         async with new_http_client(web.transport()) as http:
             client = PoliteClient(http, sleep=SleepRecorder())
             return await collect(SITE, client, store, limit=5, now=lambda: NOW), web
@@ -87,9 +87,9 @@ async def test_다시_돌리면_이미_받은_레시피는_요청하지_않는�
     first, first_web = await run_once()
     second, second_web = await run_once()
 
-    assert first == CollectResult(last_list_page=1, saved=2, not_found=1)
+    assert first == CollectResult(last_list_page=1, saved=2, not_found=1, reached_list_end=True)
     assert recipe_url("101") in first_web.urls
-    assert second == CollectResult(last_list_page=1)
+    assert second == CollectResult(last_list_page=1, reached_list_end=True)
     assert not [url for url in second_web.urls if url in (recipe_url("101"), recipe_url("102"))]
 
 

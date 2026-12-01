@@ -18,7 +18,9 @@ class _JsonLdBlocks(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag == "script" and any(
-            name == "type" and (value or "").strip().lower() == _JSON_LD_TYPE for name, value in attrs
+            # "application/ld+json; charset=utf-8"처럼 매개변수가 붙어도 앞부분만 본다
+            name == "type" and (value or "").split(";")[0].strip().lower() == _JSON_LD_TYPE
+            for name, value in attrs
         ):
             self._current = []
 

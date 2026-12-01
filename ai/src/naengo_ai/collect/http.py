@@ -77,7 +77,10 @@ class PoliteClient:
         crawl_delay = robots.crawl_delay(USER_AGENT)
         if crawl_delay is not None:
             self._min_delay = max(self._min_delay, crawl_delay)
-            self._max_delay = max(self._max_delay, self._min_delay)
+        request_rate = robots.request_rate(USER_AGENT)
+        if request_rate is not None and request_rate.requests > 0:
+            self._min_delay = max(self._min_delay, request_rate.seconds / request_rate.requests)
+        self._max_delay = max(self._max_delay, self._min_delay)
         self._robots = robots
 
     def allowed(self, url: str) -> bool:

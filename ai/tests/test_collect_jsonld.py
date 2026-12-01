@@ -92,3 +92,9 @@ def test_script가_닫히지_않고_페이지가_끝나도_읽는다():
     page = '<html><head><script type="application/ld+json">{"@type": "Recipe", "name": "가짜"}'
 
     assert find_recipe(page) == {"@type": "Recipe", "name": "가짜"}
+
+
+def test_type에_매개변수가_붙어도_읽는다():
+    page = '<script type="application/ld+json; charset=utf-8">{"@type": "Recipe", "name": "가짜"}</script>'
+
+    assert find_recipe(page) == {"@type": "Recipe", "name": "가짜"}

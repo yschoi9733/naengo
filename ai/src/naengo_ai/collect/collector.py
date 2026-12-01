@@ -14,8 +14,8 @@ from naengo_ai.collect.store import FetchedPage, PageStatus, PageStore, jsonb_st
 
 logger = logging.getLogger(__name__)
 
-# 구조 정보를 꺼내지 못한 레시피 페이지(실패·구조 정보 없음·404)가 이만큼 잇달아 나오면 막혔거나 사이트가 바뀐 것으로
-# 보고 멈춘다. 두면 차단 안내 페이지를 "구조 정보 없음"으로 계속 저장하거나, limit을 못 채운 채 목록 끝까지 돈다
+# 구조 정보를 얻지 못한 레시피(실패·구조 정보 없음·404·robots.txt가 막은 주소)가 이만큼 잇달아 나오면 막혔거나 사이트가
+# 바뀐 것으로 보고 멈춘다. 두면 차단 안내 페이지를 "구조 정보 없음"으로 쌓거나, limit을 못 채운 채 목록 끝까지 돈다
 MAX_CONSECUTIVE_MISSES = 5
 
 
@@ -27,6 +27,7 @@ class CollectResult(BaseModel):
     stopped_by_429: bool = False
     stopped_by_misses: bool = False
     stopped_by_list_page: bool = False
+    reached_list_end: bool = False
     last_list_page: int | None = None  # 마지막으로 레시피를 꺼낸 목록 장
 
     @property
@@ -44,10 +45,12 @@ class CollectResult(BaseModel):
         )
         if self.last_list_page is not None:
             text += f", 목록은 {self.last_list_page}장까지 봤다"
+        if self.reached_list_end:
+            text += " — 목록 끝에 닿았다(저장 수가 기대보다 적으면 마지막 목록 장이 막혔는지 본다)"
         if self.stopped_by_429:
             text += " — 429(요청이 너무 많음)를 받아 멈췄다"
         if self.stopped_by_misses:
-            text += f" — 구조 정보를 꺼내지 못한 레시피 페이지가 {MAX_CONSECUTIVE_MISSES}번 잇달아 나와 멈췄다"
+            text += f" — 구조 정보를 얻지 못한 레시피가 {MAX_CONSECUTIVE_MISSES}번 잇달아 나와 멈췄다"
         if self.stopped_by_list_page:
             text += " — 목록 페이지를 읽지 못해 멈췄다"
         return text
@@ -72,10 +75,10 @@ async def collect(
     await client.load_robots(site.base_url)
     result = CollectResult()
     seen: set[str] = set()
-    # 구조 정보 없음·404로 받은 페이지는 연속이 끊길 때(구조 정보를 꺼낸 페이지가 나오거나 수집이 제대로 끝날 때)
-    # 저장한다. 도중에 멈추면 차단 안내였을 수 있으니 버려서, 다음 실행에서 다시 받게 한다
+    # 구조 정보 없음·404로 받은 페이지는 차단 안내였을 수 있어서, 뒤에 구조 정보를 꺼낸 페이지가 나와야 저장한다.
+    # 그 전에 끝나거나 멈추면 버려 다음 실행에서 다시 받는다
     pending: list[FetchedPage] = []
-    misses = 0
+    misses: list[str] = []  # 잇달아 구조 정보를 얻지 못한 레시피 주소
     try:
         async with aclosing(site.recipe_links(client, start_page)) as links:
             async for link in links:
@@ -87,43 +90,50 @@ async def collect(
                 if await store.has(site.name, recipe_id):
                     continue
                 url = site.recipe_url(recipe_id)
+                received = None
                 if not client.allowed(url):
                     logger.info("robots.txt가 막은 주소라 건너뛴다: %s", url)
-                    continue
-                received = await _receive(client, url)
+                else:
+                    received = await _receive(client, url)
+                    if received is None:
+                        result.failed += 1
                 if received is None:
-                    result.failed += 1
-                    misses += 1
+                    misses.append(url)
                 else:
                     status, recipe = received
-                    page = FetchedPage(
-                        source=site.name,
-                        source_recipe_id=recipe_id,
-                        url=url,
-                        fetched_at=now(),
-                        status=status,
-                        recipe=recipe,
+                    pending.append(
+                        FetchedPage(
+                            source=site.name,
+                            source_recipe_id=recipe_id,
+                            url=url,
+                            fetched_at=now(),
+                            status=status,
+                            recipe=recipe,
+                        )
                     )
-                    pending.append(page)
                     if status is PageStatus.EXTRACTED:
-                        await _save(store, pending, result)
-                        misses = 0
+                        # 앞에 쌓인 줄부터 limit까지만 저장한다. 남은 줄은 다음 실행에서 다시 받는다
+                        room = limit - result.saved
+                        await _save(store, pending[:room], result)
+                        del pending[:room]
+                        misses.clear()
                     else:
-                        misses += 1
-                if misses >= MAX_CONSECUTIVE_MISSES:
+                        misses.append(url)
+                if len(misses) >= MAX_CONSECUTIVE_MISSES:
                     logger.error(
-                        "구조 정보를 꺼내지 못한 레시피 페이지가 %d번 잇달아 나와 멈춘다. 구조 정보 없음·404로 받은 "
-                        "페이지는 저장하지 않는다: %s. 이 주소들과 위 실패 주소를 열어 보고, 차단 안내면 시간을 두고 "
-                        "다시 돌린다. 정말 없는 레시피면 --start-page %d로 이 목록 장을 건너뛴다(이 장의 남은 레시피도 "
-                        "건너뛴다)",
-                        misses,
-                        ", ".join(page.url for page in pending) or "없음",
+                        "구조 정보를 얻지 못한 레시피가 %d번 잇달아 나와 멈춘다: %s. 이 주소들을 열어 보고, 차단 "
+                        "안내면 시간을 두고 다시 돌린다. 정말 없는 레시피면 --start-page %d로 이 목록 장을 건너뛴다"
+                        "(이 장의 남은 레시피도 건너뛴다)",
+                        len(misses),
+                        ", ".join(misses),
                         link.list_page + 1,
                     )
                     result.stopped_by_misses = True
                     break
-                if result.saved + len(pending) >= limit:
+                if result.saved >= limit:
                     break
+            else:
+                result.reached_list_end = True
     except TooManyRequests as e:
         logger.error("429(요청이 너무 많음)를 받아 멈춘다: %s", e)
         result.stopped_by_429 = True
@@ -133,8 +143,11 @@ async def collect(
     except Exception:
         logger.error("수집이 중간에 멈췄다. 그때까지: %s", result.summary())
         raise
-    if not result.stopped:
-        await _save(store, pending, result)
+    if pending:
+        logger.info(
+            "저장하지 않은 페이지(다음 실행에서 다시 받는다): %s",
+            ", ".join(page.url for page in pending),
+        )
     return result
 
 
@@ -147,7 +160,6 @@ async def _save(store: PageStore, pages: list[FetchedPage], result: CollectResul
                 result.no_recipe += 1
             elif page.status is PageStatus.NOT_FOUND:
                 result.not_found += 1
-    pages.clear()
 
 
 async def _receive(client: PoliteClient, url: str) -> tuple[PageStatus, dict[str, Any] | None] | None:
