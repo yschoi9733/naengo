@@ -1,6 +1,7 @@
 package com.naengo.common.error;
 
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.Objects;
 
 import org.springframework.context.MessageSourceResolvable;
@@ -9,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -79,10 +81,12 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		return ResponseEntity.status(status).body(new ErrorResponse(message));
 	}
 
-	// 검증 오류가 여럿이면 하나만 돌려준다
+	// 검증 오류가 여럿이면 하나만 돌려준다. 검증기는 오류를 순서 없이 모으니, 요청마다 같은 문구가 나가게 필드 이름 순으로 고른다
 	private static ErrorResponse firstMessage(Collection<? extends MessageSourceResolvable> errors,
 			HttpStatusCode status) {
 		return new ErrorResponse(errors.stream()
+			.sorted(Comparator.comparing(
+					(MessageSourceResolvable error) -> error instanceof FieldError field ? field.getField() : ""))
 			.map(MessageSourceResolvable::getDefaultMessage)
 			.filter(Objects::nonNull)
 			.findFirst()

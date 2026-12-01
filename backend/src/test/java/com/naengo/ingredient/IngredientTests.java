@@ -49,7 +49,23 @@ class IngredientTests {
 	void 이름이_50자를_넘으면_받지_않는다() {
 		assertThat(Ingredient.create("가".repeat(50), List.of(), List.of()).getName()).hasSize(50);
 		assertThatThrownBy(() -> Ingredient.create("가".repeat(51), List.of(), List.of()))
-			.isInstanceOf(InvalidRequestException.class);
+			.isInstanceOf(InvalidRequestException.class)
+			.hasMessage("재료 이름은 50자 이하로 적어 주세요.");
+	}
+
+	@Test
+	void 이름_길이는_앞뒤_공백을_빼고_NFC로_맞춘_뒤_글자_수로_센다() {
+		String decomposed = Normalizer.normalize("가".repeat(50), Normalizer.Form.NFD);
+		assertThat(Ingredient.create(" " + decomposed + " ", List.of(), List.of()).getName()).isEqualTo("가".repeat(50));
+		// 이모지는 자바 문자열 길이로 2지만 DB에는 한 글자다
+		assertThat(Ingredient.create("🥬".repeat(50), List.of(), List.of()).getName()).isEqualTo("🥬".repeat(50));
+	}
+
+	@Test
+	void 이름은_정렬된_순서로_든다() {
+		// DB에 이름 행을 넣는 순서가 요청마다 같아야 이름이 겹치는 두 요청이 교착하지 않는다
+		assertThat(Ingredient.create("파", List.of("쪽파", "대파"), List.of()).getNames())
+			.containsExactly("대파", "쪽파", "파");
 	}
 
 	@Test

@@ -83,11 +83,26 @@ class ErrorResponseApiTests {
 			.uri("/internal/v1/ingredients")
 			.header("X-Internal-Token", internalApi.token())
 			.contentType(MediaType.APPLICATION_JSON)
-			.content("{\"name\": \"" + "가".repeat(51) + "\", \"allergens\": []}"))
+			.content("{\"name\": \" \", \"allergens\": []}"))
 			.hasStatus(HttpStatus.BAD_REQUEST)
 			.bodyJson()
 			.isStrictlyEqualTo("""
-					{"message": "재료 이름은 50자 이하로 적어 주세요."}
+					{"message": "재료의 표준 이름을 적어 주세요."}
+					""");
+	}
+
+	@Test
+	void 검증_오류가_여럿이면_필드_이름_순으로_첫_문구를_돌려준다() {
+		// allergens가 name보다 앞이다
+		assertThat(mvc.post()
+			.uri("/internal/v1/ingredients")
+			.header("X-Internal-Token", internalApi.token())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"name\": \" \"}"))
+			.hasStatus(HttpStatus.BAD_REQUEST)
+			.bodyJson()
+			.isStrictlyEqualTo("""
+					{"message": "알레르기 코드 목록을 보내 주세요. 해당하는 것이 없으면 빈 목록을 보냅니다."}
 					""");
 	}
 

@@ -30,6 +30,16 @@ class InternalApiPropertiesTests {
 	}
 
 	@Test
+	void 토큰에_공백이나_ASCII가_아닌_글자가_있으면_뜨지_않는다() {
+		runner.withPropertyValues("naengo.internal-api.token=내부토큰")
+			.run(context -> assertThat(context).hasFailed()
+				.getFailure()
+				.rootCause()
+				.hasMessageContaining("공백 없는 ASCII 글자"));
+		runner.withPropertyValues("naengo.internal-api.token=a b").run(context -> assertThat(context).hasFailed());
+	}
+
+	@Test
 	void 토큰이_있으면_뜬다() {
 		runner.withPropertyValues("naengo.internal-api.token=secret")
 			.run(context -> assertThat(context.getBean(InternalApiProperties.class).token()).isEqualTo("secret"));

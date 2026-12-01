@@ -95,6 +95,16 @@ class InternalIngredientApiTests {
 	}
 
 	@Test
+	void 이름이_50자를_넘으면_400() {
+		assertThat(post("/internal/v1/ingredients", "{\"name\": \"" + "가".repeat(51) + "\", \"allergens\": []}"))
+			.hasStatus(HttpStatus.BAD_REQUEST)
+			.bodyJson()
+			.isStrictlyEqualTo("""
+					{"message": "재료 이름은 50자 이하로 적어 주세요."}
+					""");
+	}
+
+	@Test
 	void 한_요청_안에서_이름이_겹치면_400() {
 		assertThat(post("/internal/v1/ingredients", """
 				{"name": "대파", "aliases": ["파", "대파"], "allergens": []}

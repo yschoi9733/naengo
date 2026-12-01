@@ -7,6 +7,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.SortedSet;
+import java.util.TreeSet;
 
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
@@ -18,6 +20,8 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+
+import org.hibernate.annotations.SortNatural;
 
 import com.naengo.common.error.ConflictException;
 import com.naengo.common.error.InvalidRequestException;
@@ -33,7 +37,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Ingredient {
 
-	static final int MAX_NAME_LENGTH = 50;
+	private static final int MAX_NAME_LENGTH = 50;
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -44,11 +48,14 @@ public class Ingredient {
 	@Column(nullable = false, length = MAX_NAME_LENGTH)
 	private String name;
 
-	// 표준 이름까지 담는다. 이름이 모든 재료를 통틀어 겹치지 않는 것은 이 테이블의 기본 키(name)가 지킨다
+	// 표준 이름까지 담는다. 이름이 모든 재료를 통틀어 겹치지 않는 것은 이 테이블의 기본 키(name)가 지킨다.
+	// 정렬해 두어 이름 행을 늘 같은 순서로 넣는다 — 이름이 겹치는 두 요청이 행을 서로 반대 순서로 넣으면 DB가 교착으로 한쪽을 끊어
+	// 409 대신 500이 난다
 	@ElementCollection
+	@SortNatural
 	@CollectionTable(name = "ingredient_name", joinColumns = @JoinColumn(name = "ingredient_id"))
 	@Column(name = "name", nullable = false, length = MAX_NAME_LENGTH)
-	private Set<String> names = new HashSet<>();
+	private SortedSet<String> names = new TreeSet<>();
 
 	@ElementCollection
 	@CollectionTable(name = "ingredient_allergen", joinColumns = @JoinColumn(name = "ingredient_id"))
@@ -84,7 +91,8 @@ public class Ingredient {
 		if (name.isEmpty()) {
 			throw new InvalidRequestException("재료 이름이 비어 있습니다.");
 		}
-		if (name.length() > MAX_NAME_LENGTH) {
+		// DB(VARCHAR)처럼 글자(코드 포인트) 수로 센다
+		if (name.codePointCount(0, name.length()) > MAX_NAME_LENGTH) {
 			throw new InvalidRequestException("재료 이름은 " + MAX_NAME_LENGTH + "자 이하로 적어 주세요.");
 		}
 		return name;
@@ -98,12 +106,12 @@ public class Ingredient {
 	}
 
 	/** 표준 이름과 다른 이름을 모두 담는다. */
-	public Set<String> getNames() {
-		return Collections.unmodifiableSet(names);
+	public SortedSet<String> getNames() {
+		return Collections.unmodifiableSortedSet(names);
 	}
 
 	public List<String> getAliases() {
-		return names.stream().filter(n -> !n.equals(name)).sorted().toList();
+		return names.stream().filter(n -> !n.equals(name)).toList();
 	}
 
 	/** 법령 순서(열거형 순서)로 돌려준다. */
