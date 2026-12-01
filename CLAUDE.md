@@ -11,6 +11,7 @@
 `docs/architecture.md`를 줄인 것이다. 바꿀 때는 그 문서부터 고친다.
 
 - 웹은 Spring만 부른다. Python AI 서버는 밖에 열지 않고, Spring이 내부 HTTP와 내부 토큰으로만 부른다. 사용자 로그인 토큰은 Spring에서 끝난다.
+- 서버 사이 내부 API 주소는 `/internal/v1/...`로 시작하고, 부르는 쪽이 `X-Internal-Token` 헤더에 내부 토큰(`INTERNAL_API_TOKEN`)을 싣는다. AI 서버가 Spring을 부를 때(재료 목록 받기, 정리한 레시피와 재료 넣기)도 같다.
 - DB 테이블마다 주인 서버는 하나다. Spring(MySQL)은 사용자·프로필·냉장고 재고·재료 인식 작업 상태·채팅방과 메시지(대화 기록의 정본)·좋아요·스크랩·레시피 원본·재료 표준 사전을, Python(Postgres+pgvector)은 검색 색인(레시피 임베딩·필터용 사본, 재료 표준 사전 사본)과 수집 작업 테이블을 갖는다.
 - 남의 테이블은 직접 읽거나 쓰지 않고 주인 서버의 API를 부른다. Python이 검색하다가 Spring을 되부르지 않는다(순환 호출).
 - LLM과 임베딩 모델은 Python만 부른다.
