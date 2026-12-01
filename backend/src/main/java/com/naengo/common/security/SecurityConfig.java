@@ -8,6 +8,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -45,8 +46,8 @@ class SecurityConfig {
 	}
 
 	/**
-	 * 웹 API(/api/v1/**)와 상태 확인(/actuator/health). 로그인을 만들기 전까지 모두 허용하고, 웹 쪽 CSRF와 세션은 로그인 이슈에서
-	 * 정한다.
+	 * /internal/** 밖의 모든 주소(웹 API /api/v1/**, 상태 확인 /actuator/health 등). 로그인을 만들기 전까지 모두 허용하고, 웹 쪽
+	 * CSRF와 세션은 로그인 이슈에서 정한다. 그래서 Actuator 엔드포인트를 더 열면(application.yml) 인증 없이 열린다.
 	 */
 	@Bean
 	@Order(2)
@@ -61,6 +62,7 @@ class SecurityConfig {
 	private static AuthenticationEntryPoint unauthorized(JsonMapper jsonMapper) {
 		return (request, response, ex) -> {
 			response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+			response.setHeader(HttpHeaders.WWW_AUTHENTICATE, InternalTokenFilter.HEADER);
 			response.setContentType(MediaType.APPLICATION_JSON_VALUE);
 			response.setCharacterEncoding(StandardCharsets.UTF_8);
 			jsonMapper.writeValue(response.getOutputStream(), new ErrorResponse("내부 API 토큰이 없거나 맞지 않습니다."));

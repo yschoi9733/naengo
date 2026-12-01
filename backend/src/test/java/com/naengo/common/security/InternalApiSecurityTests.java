@@ -8,6 +8,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -38,6 +39,7 @@ class InternalApiSecurityTests {
 	@Test
 	void 내부_API는_토큰이_없으면_401() {
 		assertThat(mvc.get().uri("/internal/v1/ingredients")).hasStatus(HttpStatus.UNAUTHORIZED)
+			.hasHeader(HttpHeaders.WWW_AUTHENTICATE, "X-Internal-Token")
 			.bodyJson()
 			.isStrictlyEqualTo(UNAUTHORIZED);
 	}

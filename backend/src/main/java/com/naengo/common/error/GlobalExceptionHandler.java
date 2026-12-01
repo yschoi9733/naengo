@@ -10,12 +10,16 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.ErrorResponseException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import lombok.extern.slf4j.Slf4j;
@@ -44,6 +48,12 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		return error(HttpStatus.CONFLICT, ex.getMessage());
 	}
 
+	// 보안 예외는 스프링 시큐리티의 필터가 401·403으로 바꾸도록 그대로 넘긴다. 아래 Exception 처리기가 500으로 삼키지 않게 한다
+	@ExceptionHandler({ AccessDeniedException.class, AuthenticationException.class })
+	void rethrowSecurityException(RuntimeException ex) {
+		throw ex;
+	}
+
 	@ExceptionHandler(Exception.class)
 	ResponseEntity<ErrorResponse> handleUnexpected(Exception ex) {
 		log.error("처리하지 못한 예외", ex);
@@ -68,6 +78,16 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 			HttpHeaders headers, HttpStatusCode status, WebRequest request) {
 		return handleExceptionInternal(ex, new ErrorResponse("요청 본문을 읽을 수 없습니다. JSON 형식과 값을 확인해 주세요."),
 				headers, status, request);
+	}
+
+	// 직접 던진 ResponseStatusException의 이유는 사용자가 읽을 문구로 보고 그대로 쓴다. 스프링 MVC가 내는 오류의 설명은 영어라
+	// 쓰지 않는다
+	@Override
+	protected ResponseEntity<Object> handleErrorResponseException(ErrorResponseException ex, HttpHeaders headers,
+			HttpStatusCode status, WebRequest request) {
+		String reason = ex instanceof ResponseStatusException statusException ? statusException.getReason() : null;
+		return handleExceptionInternal(ex, reason != null ? new ErrorResponse(reason) : null, headers, status,
+				request);
 	}
 
 	@Override

@@ -14,7 +14,7 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties("naengo.internal-api")
 public record InternalApiProperties(
-		@NotBlank(message = "INTERNAL_API_TOKEN이 비어 있다 — 로컬은 레포 맨 위 .env에 넣는다")
+		@NotBlank(message = "INTERNAL_API_TOKEN이 비어 있다 — ./gradlew bootRun은 레포 맨 위 .env에서 읽고, IDE나 jar로 띄울 때는 환경변수로 넘긴다")
 		@Pattern(regexp = "[!-~]+", message = "INTERNAL_API_TOKEN은 공백 없는 ASCII 글자(영문·숫자·기호)로만 적는다")
 		String token) {
 }
