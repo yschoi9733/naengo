@@ -8,6 +8,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -43,12 +44,14 @@ class GlobalExceptionHandlerTests {
 	}
 
 	@Test
-	void 처리하지_못한_예외는_500과_안내_문구() {
-		assertThat(mvc.get().uri("/unexpected")).hasStatus(HttpStatus.INTERNAL_SERVER_ERROR)
-			.bodyJson()
-			.isStrictlyEqualTo("""
-					{"message": "잠시 후 다시 시도해 주세요."}
-					""");
+	void 예상하지_못한_예외는_잡지_않고_넘긴다() {
+		// 실제 서버에서는 /error로 넘어가 500과 {"message": "잠시 후 다시 시도해 주세요."}가 된다(MessageOnlyErrorAttributes)
+		assertThat(mvc.get().uri("/unexpected")).hasFailed().failure().hasCauseInstanceOf(IllegalStateException.class);
+	}
+
+	@Test
+	void ResponseStatus를_붙인_예외는_그_상태_코드로_나간다() {
+		assertThat(mvc.get().uri("/annotated")).hasStatus(HttpStatus.FORBIDDEN);
 	}
 
 	@RestController
@@ -73,6 +76,16 @@ class GlobalExceptionHandlerTests {
 		void unexpected() {
 			throw new IllegalStateException("예상하지 못한 오류");
 		}
+
+		@GetMapping("/annotated")
+		void annotated() {
+			throw new ForbiddenException();
+		}
+
+	}
+
+	@ResponseStatus(HttpStatus.FORBIDDEN)
+	static class ForbiddenException extends RuntimeException {
 
 	}
 

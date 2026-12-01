@@ -11,6 +11,9 @@ spring:
     hibernate:
       ddl-auto: validate   # 테이블은 Flyway(db/migration)가 만들고, JPA는 엔티티와 맞는지 확인만 한다
     open-in-view: false
+    properties:
+      hibernate:
+        default_batch_fetch_size: 500   # 지연 로딩하는 컬렉션을 엔티티마다 따로 읽지 않고(N+1) 500개씩 묶어 읽는다
   jackson:
     deserialization:
       accept-float-as-int: false   # 정수 칸에 2.5 같은 소수가 오면 잘라 받지 않고 400으로 돌려준다
@@ -20,8 +23,8 @@ spring:
 
 naengo:
   internal-api:
-    # AI 서버가 내부 API(/internal/**)를 부를 때 X-Internal-Token 헤더에 싣는 값. 값이 없으면 빈 값이 되어 InternalApiProperties
-    # 검증에서 서버가 뜨지 않는다(`:`를 빼면 설정 바인딩이 못 찾은 ${INTERNAL_API_TOKEN}을 글자 그대로 토큰으로 받는다).
+    # AI 서버가 내부 API(/internal/**)를 부를 때 X-Internal-Token 헤더에 싣는 값. 값이 없으면 빈 값이 되어 InternalTokenFilter가
+    # 서버를 띄우지 않는다(`:`를 빼면 설정 바인딩이 못 찾은 ${INTERNAL_API_TOKEN}을 글자 그대로 토큰으로 받는다).
     # DB_PASSWORD처럼 IDE에서 main을 바로 띄울 때도 이 값을 넘긴다
     token: ${INTERNAL_API_TOKEN:}
 

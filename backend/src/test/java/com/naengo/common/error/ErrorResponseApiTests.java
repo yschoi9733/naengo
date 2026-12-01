@@ -50,6 +50,14 @@ class ErrorResponseApiTests {
 	}
 
 	@Test
+	void JSON을_받지_않는_요청은_본문_없이_406() {
+		assertThat(mvc.get().uri("/api/v1/allergens").accept(MediaType.parseMediaType("text/csv")))
+			.hasStatus(HttpStatus.NOT_ACCEPTABLE)
+			.body()
+			.isEmpty();
+	}
+
+	@Test
 	void JSON이_깨진_본문은_400() {
 		assertThat(mvc.post()
 			.uri("/internal/v1/ingredients")

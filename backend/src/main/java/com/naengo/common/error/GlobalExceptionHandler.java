@@ -10,10 +10,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.ErrorResponseException;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -22,14 +21,12 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
-import lombok.extern.slf4j.Slf4j;
-
 /**
- * 컨트롤러까지 온 요청의 오류를 모두 {"message": "..."}로 돌려준다. 스프링 MVC가 내는 오류(없는 주소 404, 받지 않는 요청 방식
- * 405, 읽을 수 없는 본문 400 등)는 ResponseEntityExceptionHandler가 상태 코드를 정하고, 본문만 여기서 바꾼다.
- * 컨트롤러에 닿기 전에 나는 오류는 내부 토큰 401이면 보안 설정이, 그 밖이면 MessageOnlyErrorAttributes가 같은 모양으로 쓴다.
+ * 컨트롤러까지 온 요청의 오류를 {"message": "..."}로 돌려준다. 스프링 MVC가 내는 오류(없는 주소 404, 받지 않는 요청 방식 405,
+ * 읽을 수 없는 본문 400 등)는 ResponseEntityExceptionHandler가 상태 코드를 정하고, 본문만 여기서 바꾼다.
+ * 여기서 처리하지 않는 예외(예상하지 못한 오류, 보안 예외, @ResponseStatus 예외)는 일부러 잡지 않는다. 스프링 시큐리티와 스프링 부트가
+ * 상태 코드를 정해 /error로 넘기고, MessageOnlyErrorAttributes가 같은 모양으로 쓴다. 내부 토큰 401은 보안 설정이 직접 쓴다.
  */
-@Slf4j
 @RestControllerAdvice
 class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
@@ -46,18 +43,6 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler(ConflictException.class)
 	ResponseEntity<ErrorResponse> handleConflict(ConflictException ex) {
 		return error(HttpStatus.CONFLICT, ex.getMessage());
-	}
-
-	// 보안 예외는 스프링 시큐리티의 필터가 401·403으로 바꾸도록 그대로 넘긴다. 아래 Exception 처리기가 500으로 삼키지 않게 한다
-	@ExceptionHandler({ AccessDeniedException.class, AuthenticationException.class })
-	void rethrowSecurityException(RuntimeException ex) {
-		throw ex;
-	}
-
-	@ExceptionHandler(Exception.class)
-	ResponseEntity<ErrorResponse> handleUnexpected(Exception ex) {
-		log.error("처리하지 못한 예외", ex);
-		return error(HttpStatus.INTERNAL_SERVER_ERROR, ErrorMessages.forStatus(HttpStatus.INTERNAL_SERVER_ERROR));
 	}
 
 	@Override
@@ -93,6 +78,11 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	@Override
 	protected ResponseEntity<Object> handleExceptionInternal(Exception ex, Object body, HttpHeaders headers,
 			HttpStatusCode statusCode, WebRequest request) {
+		// 받을 수 있는 형식에 JSON이 없으면(406) 본문을 쓸 수 없으니 비워 둔다. super에 null을 넘기면 스프링이 영어 ProblemDetail을
+		// 채워 보낸다
+		if (ex instanceof HttpMediaTypeNotAcceptableException) {
+			return ResponseEntity.status(statusCode).headers(headers).build();
+		}
 		Object errorBody = body instanceof ErrorResponse ? body : new ErrorResponse(ErrorMessages.forStatus(statusCode));
 		return super.handleExceptionInternal(ex, errorBody, headers, statusCode, request);
 	}

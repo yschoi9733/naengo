@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -23,10 +24,19 @@ class InternalTokenFilter extends OncePerRequestFilter {
 
 	static final String HEADER = "X-Internal-Token";
 
+	// 헤더 값은 바이트 그대로 글자로 읽히고(ISO-8859-1), 맨 위 .env는 bootRun(properties 문법)과 compose(dotenv 문법)가 따로 읽는다.
+	// 세 곳이 모두 같게 읽는 글자만 받는다
+	private static final Pattern ALLOWED = Pattern.compile("[A-Za-z0-9._~+/=-]+");
+
 	private final byte[] expected;
 
 	InternalTokenFilter(String token) {
-		this.expected = token.getBytes(StandardCharsets.UTF_8);
+		// 오류 문구에 값을 넣지 않는다 — 시작 실패 로그에 비밀 값이 남는다
+		if (token == null || !ALLOWED.matcher(token).matches()) {
+			throw new IllegalStateException("INTERNAL_API_TOKEN이 비어 있거나 쓸 수 없는 글자가 있다 — 영문·숫자와 . _ ~ + / = - 만 쓴다. "
+					+ "./gradlew bootRun은 레포 맨 위 .env에서 읽고, IDE나 jar로 띄울 때는 환경변수로 넘긴다");
+		}
+		this.expected = token.getBytes(StandardCharsets.US_ASCII);
 	}
 
 	@Override
@@ -40,6 +50,12 @@ class InternalTokenFilter extends OncePerRequestFilter {
 			SecurityContextHolder.setContext(context);
 		}
 		chain.doFilter(request, response);
+	}
+
+	// 인증을 세션 등에 저장하지 않으므로, 비동기 응답(SSE 등)이 다시 디스패치될 때도 다시 돌아 인증을 넣는다
+	@Override
+	protected boolean shouldNotFilterAsyncDispatch() {
+		return false;
 	}
 
 }
