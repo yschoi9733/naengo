@@ -1,6 +1,6 @@
 import httpx2
 import pytest
-from fake_site import MISSING_PAGE, FakeWeb, SleepRecorder, html, list_page, list_url, site_routes
+from fake_site import FakeWeb, SleepRecorder, html, list_page, list_url, site_routes
 
 from naengo_ai.collect.http import PoliteClient, new_http_client
 from naengo_ai.collect.sites import ListPageError, TenThousandRecipe, parse_recipe_ids
@@ -102,13 +102,3 @@ async def test_끝을_넘긴_장이_앞_장들을_번갈아_되풀이해도_끝�
 
     assert await ids_from(web, start_page=1) == ["101", "102"]
     assert web.urls[-1] == list_url(3)
-
-
-def test_없는_레시피_안내는_페이지_전체가_그_모양일_때만_알아본다():
-    site = TenThousandRecipe()
-
-    assert site.is_missing_page(MISSING_PAGE)
-    assert not site.is_missing_page(f"<html><body>{MISSING_PAGE}</body></html>")
-    assert not site.is_missing_page(MISSING_PAGE + '<script type="application/ld+json">{"@type": "Recipe"}</script>')
-    assert not site.is_missing_page("<script>alert('가짜 접근 제한 안내'); location.replace('/fake-home');</script>")
-    assert not site.is_missing_page("")

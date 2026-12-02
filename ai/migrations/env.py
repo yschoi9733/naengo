@@ -8,6 +8,9 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from naengo_ai.collect.store import RawRecipePage
 from naengo_ai.db import DatabaseSettingsError, load_database_settings
 
+# alembic.ini는 시스템 인코딩으로 읽혀서 한국어 주석을 여기에 둔다. DB 주소는 ini가 아니라 아래에서 환경변수와 레포
+# 맨 위 .env로 정한다. 새 마이그레이션은 ai/에서 uv run alembic revision -m <설명> --rev-id <다음 네 자리 번호>로 만든다
+# (ini의 post_write_hooks가 ruff로 다듬는다)
 config = context.config
 
 # 테스트는 configure_logger를 꺼서, pytest가 잡아 둔 로그 설정을 덮어쓰지 않게 한다
