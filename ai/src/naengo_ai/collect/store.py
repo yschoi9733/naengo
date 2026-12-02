@@ -13,9 +13,9 @@ from naengo_ai.db import Base
 
 
 class PageStatus(StrEnum):
-    EXTRACTED = "extracted"  # 구조 정보를 꺼냈다
-    NO_RECIPE = "no_recipe"  # 페이지에 레시피 구조 정보가 없다
-    NOT_FOUND = "not_found"  # 페이지가 없다(404·410)
+    EXTRACTED = "extracted"
+    NO_RECIPE = "no_recipe"
+    NOT_FOUND = "not_found"  # 404·410
 
 
 class RawRecipePage(Base):

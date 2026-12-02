@@ -22,8 +22,8 @@ _ROBOTS_LINE = re.compile(
     r"""
     user-agent\s*:\s*(?P<agent>\*|[a-z][a-z0-9_.-]*)
     | (?P<rule>(?:allow|disallow)\s*:\s*(?:[/*][!-~]*)?
-        | crawl-delay\s*:\s*[0-9]+(?:\.[0-9]+)?
-        | request-rate\s*:\s*[1-9][0-9]*/[1-9][0-9]*[smh]?)
+        | (?P<delay>crawl-delay)\s*:\s*[0-9]{1,6}(?:\.[0-9]{1,6})?
+        | (?P<rate>request-rate)\s*:\s*[1-9][0-9]{0,5}/[1-9][0-9]{0,5}[smh]?)
     | sitemap\s*:\s*https?://[!-~]+
     """,
     re.IGNORECASE | re.VERBOSE | re.ASCII,
@@ -65,7 +65,9 @@ def decode_text(response: httpx2.Response) -> tuple[str, bool]:
 
 
 def _check_robots(url: str, text: str) -> None:
-    agent_seen = False
+    agents: set[str] = set()
+    group_delays: set[str] = set()
+    group_has_rule = False
     for line in text.splitlines():
         line = line.split("#", 1)[0].strip()
         if not line:
@@ -73,13 +75,26 @@ def _check_robots(url: str, text: str) -> None:
         match = _ROBOTS_LINE.fullmatch(line)
         if match is None:
             raise RobotsUnavailable(f"{url}: 모르는 줄이 있다: {line[:80]!r}")
-        agent = (match["agent"] or "").lower()
-        # protego는 우리 이름의 일부만 적힌 묶음도 우리 것으로 본다
-        if agent and agent != USER_AGENT.lower() and agent in USER_AGENT.lower():
-            raise RobotsUnavailable(f"{url}: 우리에게 적용할지 알 수 없는 이름이다: {line[:80]!r}")
-        agent_seen = agent_seen or bool(agent)
-        if match["rule"] and not agent_seen:
-            raise RobotsUnavailable(f"{url}: 누구에게 적용할지(User-agent) 알 수 없는 규칙이 있다: {line[:80]!r}")
+        if match["agent"]:
+            agent = match["agent"].lower()
+            # protego는 우리 이름의 일부만 적힌 묶음도 우리 것으로 본다
+            if agent != USER_AGENT.lower() and agent in USER_AGENT.lower():
+                raise RobotsUnavailable(f"{url}: 우리에게 적용할지 알 수 없는 이름이다: {line[:80]!r}")
+            if agent in agents:
+                raise RobotsUnavailable(f"{url}: 같은 이름이 두 번 나온다: {line[:80]!r}")
+            agents.add(agent)
+            if group_has_rule:
+                group_has_rule = False
+                group_delays.clear()
+        elif match["rule"]:
+            if not agents:
+                raise RobotsUnavailable(f"{url}: 누구에게 적용할지(User-agent) 알 수 없는 규칙이 있다: {line[:80]!r}")
+            group_has_rule = True
+            # protego는 한 묶음의 간격 줄이 겹치면 나중 값만 쓴다
+            if kind := match["delay"] or match["rate"]:
+                if kind.lower() in group_delays:
+                    raise RobotsUnavailable(f"{url}: 한 묶음에 간격이 두 번 나온다: {line[:80]!r}")
+                group_delays.add(kind.lower())
 
 
 class PoliteClient:

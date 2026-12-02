@@ -68,7 +68,7 @@ cd ai
 uv run uvicorn naengo_ai.main:app --reload --port 8000
 ```
 
-레시피 수집. Postgres를 띄운 뒤 `ai/`에서 칩니다. 첫 줄은 테이블을 만들고 바꾸는 마이그레이션으로, 처음 한 번과 마이그레이션이 더해졌을 때 칩니다.
+레시피 수집. Postgres를 띄운 뒤 레포 맨 위에서 시작합니다. `alembic` 줄은 테이블을 만들고 바꾸는 마이그레이션으로, 처음 한 번과 마이그레이션이 더해졌을 때 칩니다.
 
 ```bash
 cd ai

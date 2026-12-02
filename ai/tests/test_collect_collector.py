@@ -393,6 +393,12 @@ async def test_robots_txt를_어떻게_적어도_규칙을_지킨다(body):
         "User-agent: *\nRequest-rate: 0/5",
         "User-agent: *\nVisit-time: 0200-0500",
         "User-agent: *\nDisallow: /레시피",
+        "User-agent: *\nCrawl-delay: 10\nUser-agent: *\nCrawl-delay: 1",
+        "User-agent: *\nCrawl-delay: 10\nDisallow: /a\ncrawl-delay: 1",
+        "User-agent: *\nRequest-rate: 1/1m\nRequest-rate: 5/1",
+        "User-agent: *\nUser-agent: NaengoBot\nCrawl-delay: 10\n\nUser-agent: NaengoBot\nCrawl-delay: 1",
+        "User-agent: *\nCrawl-delay: " + "9" * 400,
+        "User-agent: *\nRequest-rate: 1/" + "9" * 400,
         '{"error": "blocked"}',
         "<p>Disallow: /</p>",
     ],
@@ -656,8 +662,8 @@ async def test_구조_정보를_하나도_꺼내지_못하면_limit을_채워도
 
     assert (blocked_only.saved, blocked_only.stopped, blocked_only.ok) == (2, False, False)
     assert mixed.ok
-    assert f"저장했다: {recipe_url('101')}" in caplog.text
-    assert f"저장했다: {recipe_url('103')}" not in caplog.text
+    assert f"저장했다: '{recipe_url('101')}'" in caplog.text
+    assert f"저장했다: '{recipe_url('103')}'" not in caplog.text
 
 
 @pytest.mark.parametrize("body", ["", "  \n"])
@@ -706,3 +712,15 @@ async def test_아는_모양의_request_rate는_모두_따른다(rate, seconds):
 
     assert sleep.seconds
     assert set(sleep.seconds) == {seconds}
+
+
+async def test_묶음마다_간격이_하나씩이면_우리_묶음의_간격을_따른다():
+    sleep = SleepRecorder()
+    robots = (
+        "User-agent: dotbot\nCrawl-delay: 30\n\nUser-agent: a-bot\nUser-agent: *\nCrawl-delay: 3\nRequest-rate: 1/4\n"
+    )
+
+    await run(FakeWeb(site_routes([["101"]], robots=robots)), sleep=sleep)
+
+    assert sleep.seconds
+    assert set(sleep.seconds) == {4.0}

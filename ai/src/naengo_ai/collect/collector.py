@@ -177,7 +177,7 @@ async def _save(store: PageStore, page: FetchedPage, result: CollectResult) -> N
     if await store.add(page):
         # 차단 안내일 수 있는 줄은 눈에 띄게 남긴다
         level = logging.INFO if page.status is PageStatus.EXTRACTED else logging.WARNING
-        logger.log(level, "저장했다: %s (%s)", page.url, page.status)
+        logger.log(level, "저장했다: '%s' (%s)", page.url, page.status)
         result.saved += 1
         if page.status is PageStatus.NO_RECIPE:
             result.no_recipe += 1

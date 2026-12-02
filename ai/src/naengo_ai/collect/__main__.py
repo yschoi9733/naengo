@@ -59,7 +59,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 async def run(args: argparse.Namespace, settings: DatabaseSettings) -> int:
-    engine = create_async_engine(settings.url(), pool_pre_ping=True)  # 쉬는 사이 끊긴 연결은 다시 맺는다
+    # 쉬는 사이 끊긴 연결은 다시 맺고, 오류에 레시피 원문(SQL 값)을 찍지 않는다
+    engine = create_async_engine(settings.url(), pool_pre_ping=True, hide_parameters=True)
     try:
         store = PostgresPageStore(engine)
         try:
