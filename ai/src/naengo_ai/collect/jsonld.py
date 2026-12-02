@@ -94,8 +94,8 @@ def _find_in(data: Any) -> dict[str, Any] | None:
     kind = data.get("@type")
     if any(_is_recipe_type(each) for each in (kind if isinstance(kind, list) else [kind])):
         return data
-    # 페이지(WebPage)가 주된 내용을 mainEntity나 hasPart에 담기도 한다. 관련 레시피를 잡지 않게 다른 자리는 보지 않는다
-    return _find_in(data.get("@graph")) or _find_in(data.get("mainEntity")) or _find_in(data.get("hasPart"))
+    # 다른 자리(mainEntity·hasPart 등)는 관련 레시피를 잡을 수 있어 보지 않는다
+    return _find_in(data.get("@graph"))
 
 
 def _is_recipe_type(kind: Any) -> bool:
