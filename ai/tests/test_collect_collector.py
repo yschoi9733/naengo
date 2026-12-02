@@ -646,3 +646,31 @@ async def test_구조_정보를_하나도_꺼내지_못하면_limit을_채워도
     assert mixed.ok
     assert f"저장했다: {recipe_url('101')}" in caplog.text
     assert f"저장했다: {recipe_url('103')}" not in caplog.text
+
+
+@pytest.mark.parametrize("body", ["", "  \n"])
+async def test_본문이_빈_페이지는_저장하지_않고_실패로_센다(body):
+    web = FakeWeb(site_routes([["101", "102"]], pages={recipe_url("101"): html(body)}))
+    store = MemoryStore()
+
+    result = await run(web, store)
+
+    assert result == CollectResult(last_list_page=1, saved=1, failed=1, reached_list_end=True)
+    assert list(store.pages) == [(SITE.name, "102")]
+
+
+async def test_조금씩_흘려보내는_응답은_전체_시간_제한으로_끊는다(monkeypatch):
+    monkeypatch.setattr("naengo_ai.collect.http.TOTAL_TIMEOUT_SECONDS", 0.05)
+    web = FakeWeb(site_routes([["101", "102"]]))
+
+    async def drip(request: httpx2.Request) -> httpx2.Response:
+        response = web._handle(request)
+        if str(request.url) == recipe_url("101"):
+            await asyncio.Event().wait()
+        return response
+
+    async with new_http_client(httpx2.MockTransport(drip)) as http:
+        client = PoliteClient(http, sleep=SleepRecorder())
+        result = await collect(SITE, client, MemoryStore(), limit=5, now=lambda: NOW)
+
+    assert result == CollectResult(last_list_page=1, saved=1, failed=1, reached_list_end=True)

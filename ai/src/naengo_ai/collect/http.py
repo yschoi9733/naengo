@@ -11,9 +11,10 @@ USER_AGENT = "NaengoBot"
 MIN_DELAY_SECONDS = 1.0
 # robots.txt가 이보다 긴 간격을 요구하면 따를 수 없는 것으로 보고 수집하지 않는다(몇백 개도 며칠 걸린다)
 MAX_ROBOTS_DELAY_SECONDS = 60.0
-REQUEST_TIMEOUT_SECONDS = 20.0
-# 요청이 실패했다는 예외. InvalidURL은 HTTPError가 아니라 따로 적는다
-REQUEST_ERRORS = (httpx2.HTTPError, httpx2.InvalidURL)
+REQUEST_TIMEOUT_SECONDS = 20.0  # 연결·읽기 한 번마다
+TOTAL_TIMEOUT_SECONDS = 60.0  # 요청 하나 전체. 조금씩 흘려보내는 응답은 위 제한에 걸리지 않는다
+# 요청이 실패했다는 예외. InvalidURL과 전체 시간 초과(TimeoutError)는 HTTPError가 아니라 따로 적는다
+REQUEST_ERRORS = (httpx2.HTTPError, httpx2.InvalidURL, TimeoutError)
 
 # robots.txt의 규칙 줄. Host:·User-Agent:처럼 차단 안내문에도 나오는 줄은 규칙으로 보지 않는다
 _ROBOTS_LINE = re.compile(
@@ -130,4 +131,5 @@ class PoliteClient:
             if self._requested:
                 await self._sleep(self._uniform(self._min_delay, self._max_delay))
             self._requested = True
-            return await self._http.get(url)
+            async with asyncio.timeout(TOTAL_TIMEOUT_SECONDS):
+                return await self._http.get(url)

@@ -1,4 +1,5 @@
 import json
+import time
 
 import pytest
 from fake_site import fake_recipe, page_with_json_ld, recipe_page
@@ -112,8 +113,11 @@ def test_주석이나_CDATA로_감싼_블록은_읽지_못한_것으로_센다(t
         find_recipe(page_with_json_ld(template % json.dumps(fake_recipe(), ensure_ascii=False)))
 
 
-def test_레시피가_든_블록이_깨졌으면_다른_블록의_레시피로_대신하지_않는다():
-    broken = '{"@type": "Recipe", "name": "본문",}'
+@pytest.mark.parametrize(
+    "kind", ['"Recipe"', '"schema:Recipe"', '"https://schema.org/Recipe"', '["NewsArticle", "Recipe"]']
+)
+def test_레시피가_든_블록이_깨졌으면_다른_블록의_레시피로_대신하지_않는다(kind):
+    broken = f'{{"@type": {kind}, "name": "본문",}}'
 
     with pytest.raises(JsonLdError):
         find_recipe(page_with_json_ld(broken, json.dumps(fake_recipe("관련"), ensure_ascii=False)))
@@ -138,3 +142,21 @@ def test_다른_자리에_든_관련_레시피는_그_페이지의_레시피로_
 
     assert find_recipe(page_with_json_ld(block)) == recipe
     assert find_recipe(page_with_json_ld(json.dumps(related))) is None
+
+
+@pytest.mark.parametrize(
+    "broken", ['{"@type": "WebSite", "name": "10000Recipe",}', '{"@type": "RecipeCollection",}', '{"name": "Recipe",}']
+)
+def test_레시피가_아닌_블록이_깨졌으면_다른_블록의_레시피를_꺼낸다(broken):
+    recipe = fake_recipe()
+
+    assert find_recipe(page_with_json_ld(broken, json.dumps(recipe, ensure_ascii=False))) == recipe
+
+
+def test_깨진_블록이_아주_길어도_금방_읽는다():
+    block = '{"@type": [' * 20_000
+
+    started = time.perf_counter()
+    with pytest.raises(JsonLdError):
+        find_recipe(page_with_json_ld(block))
+    assert time.perf_counter() - started < 5

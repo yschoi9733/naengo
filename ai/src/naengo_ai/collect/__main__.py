@@ -57,7 +57,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 async def run(args: argparse.Namespace, settings: DatabaseSettings) -> int:
-    engine = create_async_engine(settings.url())
+    engine = create_async_engine(settings.url(), pool_pre_ping=True)  # 쉬는 사이 끊긴 연결은 다시 맺는다
     try:
         store = PostgresPageStore(engine)
         try:
@@ -76,6 +76,9 @@ async def run(args: argparse.Namespace, settings: DatabaseSettings) -> int:
                 result = await collect(SITES[args.site], client, store, limit=args.limit, start_page=args.start_page)
             except RobotsUnavailable as e:
                 print(f"robots.txt를 받지 못했거나 따를 수 없어 수집하지 않고 멈춘다: {e}", file=sys.stderr)
+                return 1
+            except DBAPIError as e:
+                print(f"수집하다 Postgres 오류로 멈췄다. 다시 돌리면 저장한 레시피는 건너뛴다\n{e!r}", file=sys.stderr)
                 return 1
     finally:
         await engine.dispose()

@@ -1,6 +1,7 @@
 import argparse
 
 import pytest
+from sqlalchemy.exc import DBAPIError
 
 from naengo_ai.collect import __main__ as cli
 from naengo_ai.collect.__main__ import parse_args
@@ -51,3 +52,18 @@ def test_Ctrl_C로_멈추면_트레이스백_없이_130으로_끝난다(monkeypa
     monkeypatch.setattr(cli, "run", interrupted)
 
     assert cli.main(["10000recipe", "--limit", "5"]) == 130
+
+
+@pytest.mark.anyio
+async def test_수집하다_DB_오류가_나면_트레이스백_없이_안내하고_1로_끝난다(monkeypatch, capsys):
+    async def ready(self: object) -> None:
+        return None
+
+    async def broken(*args: object, **kwargs: object) -> None:
+        raise DBAPIError("가짜", None, Exception("가짜 연결 끊김"))
+
+    monkeypatch.setattr(cli.PostgresPageStore, "check_ready", ready)
+    monkeypatch.setattr(cli, "collect", broken)
+
+    assert await cli.run(parse_args(["10000recipe", "--limit", "5"]), DatabaseSettings(postgres_password="x")) == 1
+    assert "Postgres 오류로 멈췄다" in capsys.readouterr().err

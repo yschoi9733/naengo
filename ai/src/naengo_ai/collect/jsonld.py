@@ -4,6 +4,7 @@ from html.parser import HTMLParser
 from typing import Any
 
 _JSON_LD_TYPE = "application/ld+json"
+_RECIPE_TYPE = re.compile(r'"@type"\s*:\s*(?:\[[^\]]{0,200})?"(?:[^"]{0,100}[/:#])?Recipe"')
 
 
 class JsonLdError(Exception):
@@ -64,7 +65,7 @@ def find_recipe(html: str) -> dict[str, Any] | None:
         except (ValueError, RecursionError):
             # 문법 오류(JSONDecodeError)와 아주 긴 정수(ValueError), 아주 깊은 중첩(RecursionError)
             # 깨진 것이 이 페이지의 레시피일 수 있으니, 다른 블록의 (관련) 레시피로 대신하지 않는다
-            if "Recipe" in block:
+            if _RECIPE_TYPE.search(block):
                 raise JsonLdError("레시피가 든 JSON-LD 블록을 JSON으로 읽지 못했다") from None
             broken += 1
             continue

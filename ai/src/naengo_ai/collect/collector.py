@@ -198,6 +198,9 @@ async def _receive(client: PoliteClient, url: str) -> _Received:
         return _Received()
     try:
         html, garbled = decode_text(response)
+        if not html.strip():
+            logger.warning("본문이 비었다: %s", url)
+            return _Received()
         recipe = find_recipe(html)
         if recipe is None:
             if garbled:
