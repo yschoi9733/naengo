@@ -16,13 +16,18 @@ TOTAL_TIMEOUT_SECONDS = 60.0  # 요청 하나 전체. 조금씩 흘려보내는 
 # 요청이 실패했다는 예외. InvalidURL과 전체 시간 초과(TimeoutError)는 HTTPError가 아니라 따로 적는다
 REQUEST_ERRORS = (httpx2.HTTPError, httpx2.InvalidURL, TimeoutError)
 
-# robots.txt의 규칙 줄. Host:·User-Agent:처럼 차단 안내문에도 나오는 줄은 규칙으로 보지 않는다
+# 아는 모양의 robots.txt 줄(주석과 앞뒤 공백을 뗀 것). 해석기(protego)는 모르는 줄과 값을 조용히 버려서, 막힌 주소를
+# 요청하거나 간격을 어길 수 있다. 여기에 맞지 않는 줄이 하나라도 있으면 수집하지 않는다
 _ROBOTS_LINE = re.compile(
-    r"\s*(?:(?:allow|disallow|crawl-delay|request-rate)\s*:|sitemap\s*:\s*https?://)", re.IGNORECASE
+    r"""
+    user-agent\s*:\s*(?P<agent>\*|[a-z][a-z0-9_.-]*)
+    | (?P<rule>(?:allow|disallow)\s*:\s*(?:[/*][!-~]*)?
+        | crawl-delay\s*:\s*[0-9]+(?:\.[0-9]+)?
+        | request-rate\s*:\s*[1-9][0-9]*/[1-9][0-9]*[smh]?)
+    | sitemap\s*:\s*https?://[!-~]+
+    """,
+    re.IGNORECASE | re.VERBOSE | re.ASCII,
 )
-
-_ROBOTS_RULE = re.compile(r"\s*(?:allow|disallow|crawl-delay|request-rate|visit-time)\s*:", re.IGNORECASE)
-_ROBOTS_AGENT = re.compile(r"\s*user-?agent\s*:", re.IGNORECASE)
 
 
 class RobotsUnavailable(Exception):
@@ -57,6 +62,24 @@ def decode_text(response: httpx2.Response) -> tuple[str, bool]:
         return response.content.decode("utf-8-sig"), False
     except UnicodeDecodeError:
         return response.content.decode("utf-8-sig", "replace"), True
+
+
+def _check_robots(url: str, text: str) -> None:
+    agent_seen = False
+    for line in text.splitlines():
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        match = _ROBOTS_LINE.fullmatch(line)
+        if match is None:
+            raise RobotsUnavailable(f"{url}: 모르는 줄이 있다: {line[:80]!r}")
+        agent = (match["agent"] or "").lower()
+        # protego는 우리 이름의 일부만 적힌 묶음도 우리 것으로 본다
+        if agent and agent != USER_AGENT.lower() and agent in USER_AGENT.lower():
+            raise RobotsUnavailable(f"{url}: 우리에게 적용할지 알 수 없는 이름이다: {line[:80]!r}")
+        agent_seen = agent_seen or bool(agent)
+        if match["rule"] and not agent_seen:
+            raise RobotsUnavailable(f"{url}: 누구에게 적용할지(User-agent) 알 수 없는 규칙이 있다: {line[:80]!r}")
 
 
 class PoliteClient:
@@ -94,24 +117,17 @@ class PoliteClient:
         # 보고 멈춘다
         if response.status_code != 200:
             raise RobotsUnavailable(f"{url}: HTTP {response.status_code}")
-        # robots.txt는 UTF-8이다(RFC 9309). BOM을 떼지 않으면 첫 묶음의 규칙을 놓친다
-        text = response.content.decode("utf-8-sig", "replace")
-        # 200으로 온 차단·점검 안내는 규칙이 하나도 없는 robots.txt로 읽혀 모두 허락된다
-        lines = [line for line in text.splitlines() if line.split("#")[0].strip()]
-        if text.lstrip().startswith("<") or (lines and not any(_ROBOTS_LINE.match(line) for line in lines)):
-            raise RobotsUnavailable(f"{url}: robots.txt가 아닌 내용이 왔다")
-        # protego는 User-agent 줄 앞에 있는 규칙을 조용히 버린다
-        first_rule = next((line for line in lines if _ROBOTS_RULE.match(line)), None)
-        if first_rule is not None and not any(_ROBOTS_AGENT.match(line) for line in lines[: lines.index(first_rule)]):
-            raise RobotsUnavailable(f"{url}: 누구에게 적용할지(User-agent) 알 수 없는 규칙이 있다")
+        try:
+            text = response.content.decode("utf-8-sig")  # robots.txt는 UTF-8이다(RFC 9309)
+        except UnicodeDecodeError as e:
+            raise RobotsUnavailable(f"{url}: UTF-8이 아니다") from e
+        _check_robots(url, text)
         # 표준 라이브러리 해석기는 와일드카드(*·$)와 소수 Crawl-delay를 읽지 못해 RFC 9309를 따르는 protego로 읽는다
         robots = Protego.parse(text)
         delay = robots.crawl_delay(USER_AGENT) or 0.0
         request_rate = robots.request_rate(USER_AGENT)
         if request_rate is not None and request_rate.requests > 0:
             delay = max(delay, request_rate.seconds / request_rate.requests)
-        if robots.visit_time(USER_AGENT) is not None:
-            raise RobotsUnavailable(f"{url}: 방문 시간대(Visit-time)를 정해 두었는데 따르는 기능이 없다")
         if delay > MAX_ROBOTS_DELAY_SECONDS:
             raise RobotsUnavailable(
                 f"{url}: 요청 간격 {delay:g}초를 요구한다(따를 수 있는 상한 {MAX_ROBOTS_DELAY_SECONDS:g}초)"

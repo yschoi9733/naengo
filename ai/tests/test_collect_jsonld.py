@@ -68,17 +68,6 @@ def test_구조_정보가_없거나_레시피가_아니면_None이다():
     assert find_recipe(page_with_json_ld(json.dumps({"@type": "WebSite"}))) is None
 
 
-def test_읽지_못한_블록이_있는데_레시피를_못_찾으면_없다고_단정하지_않는다():
-    with pytest.raises(JsonLdError):
-        find_recipe(page_with_json_ld('{"@type": "Recipe", "name": '))
-
-
-def test_읽지_못한_블록이_있어도_다른_블록에_레시피가_있으면_꺼낸다():
-    recipe = fake_recipe()
-
-    assert find_recipe(page_with_json_ld("{망가진", json.dumps(recipe, ensure_ascii=False))) == recipe
-
-
 @pytest.mark.parametrize(
     "block",
     ['{"@type": "Recipe", "yield": ' + "1" * 5000 + "}", "[" * 100_000 + "]" * 100_000],
@@ -113,18 +102,6 @@ def test_주석이나_CDATA로_감싼_블록은_읽지_못한_것으로_센다(t
         find_recipe(page_with_json_ld(template % json.dumps(fake_recipe(), ensure_ascii=False)))
 
 
-@pytest.mark.parametrize(
-    "kind", ['"Recipe"', '"schema:Recipe"', '"https://schema.org/Recipe"', '["NewsArticle", "Recipe"]']
-)
-def test_레시피가_든_블록이_깨졌으면_다른_블록의_레시피로_대신하지_않는다(kind):
-    broken = f'{{"@type": {kind}, "name": "본문",}}'
-
-    related = json.dumps(fake_recipe("관련"), ensure_ascii=False)
-    for blocks in [(broken, related), (related, broken)]:
-        with pytest.raises(JsonLdError):
-            find_recipe(page_with_json_ld(*blocks))
-
-
 @pytest.mark.parametrize("block", ["", "  \n", "\ufeff"])
 def test_빈_블록은_읽지_못한_블록으로_세지_않는다(block):
     assert find_recipe(page_with_json_ld(block)) is None
@@ -146,15 +123,6 @@ def test_다른_자리에_든_관련_레시피는_그_페이지의_레시피로_
     assert find_recipe(page_with_json_ld(json.dumps(related))) is None
 
 
-@pytest.mark.parametrize(
-    "broken", ['{"@type": "WebSite", "name": "10000Recipe",}', '{"@type": "RecipeCollection",}', '{"name": "Recipe",}']
-)
-def test_레시피가_아닌_블록이_깨졌으면_다른_블록의_레시피를_꺼낸다(broken):
-    recipe = fake_recipe()
-
-    assert find_recipe(page_with_json_ld(broken, json.dumps(recipe, ensure_ascii=False))) == recipe
-
-
 def test_깨진_블록이_아주_길어도_금방_읽는다():
     block = '{"@type": [' * 20_000
 
@@ -168,3 +136,15 @@ def test_레시피가_여럿이면_첫_레시피를_꺼낸다():
     first, second = fake_recipe("첫째"), fake_recipe("둘째")
 
     assert find_recipe(page_with_json_ld(json.dumps(first), json.dumps(second))) == first
+
+
+@pytest.mark.parametrize(
+    "broken",
+    ['{"@type": "Recipe", "name": ', "{'@type': 'Recipe'}", '{"@type": "Recip\\u0065",}', '{"@type": "WebSite",}'],
+)
+def test_읽지_못한_블록이_하나라도_있으면_없다고_하거나_다른_블록으로_대신하지_않는다(broken):
+    recipe = json.dumps(fake_recipe(), ensure_ascii=False)
+
+    for blocks in [(broken,), (broken, recipe), (recipe, broken)]:
+        with pytest.raises(JsonLdError):
+            find_recipe(page_with_json_ld(*blocks))

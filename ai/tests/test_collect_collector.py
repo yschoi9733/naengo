@@ -350,9 +350,9 @@ async def test_robots_txt가_터무니없이_긴_간격을_요구하면_요청�
         b"\xef\xbb\xbfUser-agent: *\nDisallow: /recipe/1\n",
         b"User-agent: *\r\nDisallow: /recipe/1\r\n",
         b"User-agent: *\rDisallow: /recipe/1\r",
-        b"User-agent: N/A\nAllow: /\n\nUser-agent: *\nDisallow: /recipe/1\n",
+        b"# top\n\tUser-Agent : * # all\n  DISALLOW:/recipe/1  \n\nSitemap: https://www.10000recipe.com/sitemap.xml",
     ],
-    ids=["BOM", "CRLF", "CR", "다른 봇의 묶음"],
+    ids=["BOM", "CRLF", "CR", "공백·주석·대소문자"],
 )
 async def test_robots_txt를_어떻게_적어도_규칙을_지킨다(body):
     routes = site_routes([["101", "200"]])
@@ -376,6 +376,23 @@ async def test_robots_txt를_어떻게_적어도_규칙을_지킨다(body):
         "Disallow: /",
         "\x00User-agent: *\nDisallow: /",
         "Crawl-delay: 10\nUser-agent: *\nDisallow: /admin/",
+        "User-agent: # all\nDisallow: /",
+        "User-agent: *\nDisallow: /a\n\nUser-agent:\nDisallow: /",
+        "User-agent: N/A\nAllow: /\n\nUser-agent: *\nDisallow: /",
+        "User-agent: Naengo\nAllow: /\n\nUser-agent: *\nDisallow: /",
+        "User-agent: NaengoBot/1.0\nDisallow: /\n\nUser-agent: *\nAllow: /",
+        "User-agent: NaengoBot, OtherBot\nDisallow: /",
+        "User agent: *\nDisallow: /",
+        "User-agent: *\nDisallow: recipe/",
+        "User-agent: *\nDisallow: /a b",
+        "User-agent: *\nDissalow: /",
+        "User-agent: *\nCrawl-delay: 120s",
+        "User-agent: *\nCrawl-delay: 5,5",
+        "User-agent: *\nCrawl-delay: ５",
+        "User-agent: *\nRequest-rate: 1/5x",
+        "User-agent: *\nRequest-rate: 0/5",
+        "User-agent: *\nVisit-time: 0200-0500",
+        "User-agent: *\nDisallow: /레시피",
         '{"error": "blocked"}',
         "<p>Disallow: /</p>",
     ],
@@ -474,14 +491,6 @@ async def test_다른_봇의_규칙은_따르지_않는다():
     await run(web)
 
     assert recipe_url("101") in web.urls
-
-
-async def test_robots_txt가_방문_시간대를_정하면_요청하지_않고_멈춘다():
-    web = FakeWeb(site_routes([["101"]], robots="User-agent: *\nVisit-time: 0200-0500\n"))
-
-    with pytest.raises(RobotsUnavailable):
-        await run(web)
-    assert web.urls == [ROBOTS_URL]
 
 
 BLOCKED = html("<html><body><p>가짜 접근 제한 안내</p></body></html>")
@@ -677,3 +686,23 @@ async def test_조금씩_흘려보내는_응답은_전체_시간_제한으로_�
         result = await collect(SITE, client, MemoryStore(), limit=5, now=lambda: NOW)
 
     assert result == CollectResult(last_list_page=1, saved=1, failed=1, reached_list_end=True)
+
+
+async def test_robots_txt가_UTF_8이_아니면_요청하지_않고_멈춘다():
+    routes = site_routes([["101"]])
+    routes[ROBOTS_URL] = httpx2.Response(200, content="User-agent: *\nDisallow: /레시피".encode("euc-kr"))
+    web = FakeWeb(routes)
+
+    with pytest.raises(RobotsUnavailable):
+        await run(web)
+    assert web.urls == [ROBOTS_URL]
+
+
+@pytest.mark.parametrize(("rate", "seconds"), [("1/5", 5.0), ("1/5s", 5.0), ("2/10s", 5.0), ("1/1m", 60.0)])
+async def test_아는_모양의_request_rate는_모두_따른다(rate, seconds):
+    sleep = SleepRecorder()
+
+    await run(FakeWeb(site_routes([["101"]], robots=f"User-agent: *\nRequest-rate: {rate}\n")), sleep=sleep)
+
+    assert sleep.seconds
+    assert set(sleep.seconds) == {seconds}

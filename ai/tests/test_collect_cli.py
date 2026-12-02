@@ -69,4 +69,4 @@ async def test_수집하다_DB_오류가_나면_트레이스백_없이_안내하
     monkeypatch.setattr(cli, "collect", broken)
 
     assert await cli.run(parse_args(["10000recipe", "--limit", "5"]), DatabaseSettings(postgres_password="x")) == 1
-    assert "Postgres 오류로 멈췄다" in capsys.readouterr().err
+    assert "Postgres가 떠 있는지 본다" in capsys.readouterr().err

@@ -4,11 +4,10 @@ from html.parser import HTMLParser
 from typing import Any
 
 _JSON_LD_TYPE = "application/ld+json"
-_RECIPE_TYPE = re.compile(r'"@type"\s*:\s*(?:\[[^\]]{0,200})?"(?:[^"]{0,100}[/:#])?Recipe"')
 
 
 class JsonLdError(Exception):
-    """레시피 구조 정보를 찾지 못했는데 읽지 못한 JSON-LD 블록이 있다. "구조 정보가 없다"고 단정할 수 없다."""
+    """읽지 못한 JSON-LD 블록이 있다. 그것이 레시피일 수 있어, 없다고 하거나 다른 블록으로 대신하지 않는다."""
 
 
 class _JsonLdBlocks(HTMLParser):
@@ -55,7 +54,6 @@ def find_recipe(html: str) -> dict[str, Any] | None:
     parser.feed(html)
     parser.close()
     found: dict[str, Any] | None = None
-    broken = 0
     for block in (text.strip().removeprefix("\ufeff").strip() for text in parser.blocks):
         if not block:
             continue
@@ -63,20 +61,11 @@ def find_recipe(html: str) -> dict[str, Any] | None:
             # 문자열 안에 줄바꿈을 그대로 넣는 사이트가 있어 strict=False로 읽는다
             data = json.loads(block, strict=False)
             recipe = _find_in(data)
-        except (ValueError, RecursionError):
+        except (ValueError, RecursionError) as e:
             # 문법 오류(JSONDecodeError)와 아주 긴 정수(ValueError), 아주 깊은 중첩(RecursionError)
-            # 깨진 것이 이 페이지의 레시피일 수 있으니, 다른 블록의 (관련) 레시피로 대신하지 않는다
-            if _RECIPE_TYPE.search(block):
-                raise JsonLdError("레시피가 든 JSON-LD 블록을 JSON으로 읽지 못했다") from None
-            broken += 1
-            continue
-        if recipe is not None and found is None:
-            found = recipe
-    if found is not None:
-        return found
-    if broken:
-        raise JsonLdError(f"JSON으로 읽지 못한 JSON-LD 블록 {broken}개")
-    return None
+            raise JsonLdError(f"JSON-LD 블록을 JSON으로 읽지 못했다 ({type(e).__name__})") from e
+        found = found or recipe
+    return found
 
 
 def _find_in(data: Any) -> dict[str, Any] | None:

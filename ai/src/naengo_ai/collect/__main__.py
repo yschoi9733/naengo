@@ -18,6 +18,8 @@ from naengo_ai.collect.sites import SITES
 from naengo_ai.collect.store import PostgresPageStore
 from naengo_ai.db import DatabaseSettings, DatabaseSettingsError, load_database_settings
 
+logger = logging.getLogger(__name__)
+
 
 def _positive_int(value: str) -> int:
     number = int(value)
@@ -78,7 +80,11 @@ async def run(args: argparse.Namespace, settings: DatabaseSettings) -> int:
                 print(f"robots.txt를 받지 못했거나 따를 수 없어 수집하지 않고 멈춘다: {e}", file=sys.stderr)
                 return 1
             except (DBAPIError, OSError) as e:  # 연결 거절은 DBAPIError로 감싸지 않고 OSError 그대로 온다
-                print(f"수집하다 Postgres 오류로 멈췄다. 다시 돌리면 저장한 레시피는 건너뛴다\n{e!r}", file=sys.stderr)
+                logger.exception("수집하다 오류로 멈췄다")
+                print(
+                    f"수집하다 오류로 멈췄다. Postgres가 떠 있는지 본다. 다시 돌리면 저장한 레시피는 건너뛴다\n{e!r}",
+                    file=sys.stderr,
+                )
                 return 1
     finally:
         await engine.dispose()
