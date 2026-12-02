@@ -15,9 +15,9 @@ REQUEST_TIMEOUT_SECONDS = 20.0
 # 요청이 실패했다는 예외. InvalidURL은 HTTPError가 아니라 따로 적는다
 REQUEST_ERRORS = (httpx2.HTTPError, httpx2.InvalidURL)
 
-# robots.txt의 규칙 줄. Host:처럼 차단 안내문에도 나오는 줄은 규칙으로 보지 않는다
+# robots.txt의 규칙 줄. Host:·User-Agent:처럼 차단 안내문에도 나오는 줄은 규칙으로 보지 않는다
 _ROBOTS_LINE = re.compile(
-    r"\s*(?:(?:user-?agent|allow|disallow|crawl-delay|request-rate)\s*:|sitemap\s*:\s*https?://)", re.IGNORECASE
+    r"\s*(?:(?:allow|disallow|crawl-delay|request-rate)\s*:|sitemap\s*:\s*https?://)", re.IGNORECASE
 )
 
 

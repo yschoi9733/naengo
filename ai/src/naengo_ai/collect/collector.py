@@ -14,9 +14,12 @@ from naengo_ai.collect.store import FetchedPage, PageStatus, PageStore, jsonb_st
 
 logger = logging.getLogger(__name__)
 
-# 보낸 레시피 요청이 이만큼 잇달아 구조 정보를 얻지 못하면(요청 실패·구조 정보 없음·404) 막혔거나 사이트가 바뀐 것으로
-# 보고 멈춘다. "구조 정보 없음"·404는 바로 저장하므로, 다시 돌리면 그다음 레시피부터 받는다
+# 보낸 레시피 요청이 이만큼 잇달아 구조 정보를 얻지 못하면(요청 실패·구조 정보 없음·404·410) 막혔거나 사이트가 바뀐
+# 것으로 보고 멈춘다. "구조 정보 없음"·404는 바로 저장하므로, 다시 돌리면 그다음 레시피부터 받는다
 MAX_CONSECUTIVE_MISSES = 5
+# 구조 정보가 있는 페이지가 왔지만 이만큼 잇달아 저장할 수 없으면 사이트가 바뀐 것으로 보고 멈춘다. 저장하지 않아
+# 다시 돌릴 때 또 받으므로, 흩어져 있던 것이 이어 붙어 멈추는 일이 적게 넉넉히 둔다
+MAX_CONSECUTIVE_UNREADABLE = 20
 
 
 class CollectResult(BaseModel):
@@ -26,13 +29,15 @@ class CollectResult(BaseModel):
     failed: int = 0  # 받지 못했거나 구조 정보를 읽지 못한 레시피 페이지 수
     stopped_by_429: bool = False
     stopped_by_misses: bool = False
+    stopped_by_unreadable: bool = False
     stopped_by_list_page: bool = False
     reached_list_end: bool = False  # limit을 채우기 전에 목록이 끝났다
+    trailing_misses: int = 0  # 끝나기 직전에 잇달아 구조 정보를 얻지 못한 요청 수(5번이 되어 멈춘 경우는 빼고)
     last_list_page: int | None = None  # 마지막으로 레시피를 꺼낸 목록 장
 
     @property
     def stopped(self) -> bool:
-        return self.stopped_by_429 or self.stopped_by_misses or self.stopped_by_list_page
+        return self.stopped_by_429 or self.stopped_by_misses or self.stopped_by_unreadable or self.stopped_by_list_page
 
     @property
     def ok(self) -> bool:
@@ -40,7 +45,7 @@ class CollectResult(BaseModel):
 
     def summary(self) -> str:
         text = (
-            f"새로 저장한 페이지 {self.saved}개(구조 정보 없음 {self.no_recipe}개, 404 {self.not_found}개), "
+            f"새로 저장한 페이지 {self.saved}개(구조 정보 없음 {self.no_recipe}개, 404·410 {self.not_found}개), "
             f"실패 {self.failed}개"
         )
         if self.last_list_page is not None:
@@ -51,8 +56,14 @@ class CollectResult(BaseModel):
             text += " — 429(요청이 너무 많음)를 받아 멈췄다"
         if self.stopped_by_misses:
             text += f" — 요청 {MAX_CONSECUTIVE_MISSES}번이 잇달아 구조 정보를 얻지 못해 멈췄다"
+        if self.stopped_by_unreadable:
+            text += f" — 페이지 {MAX_CONSECUTIVE_UNREADABLE}개의 구조 정보를 잇달아 읽지 못해 멈췄다"
         if self.stopped_by_list_page:
             text += " — 목록 페이지를 읽지 못해 멈췄다"
+        if self.trailing_misses:
+            text += (
+                f" — 마지막 요청 {self.trailing_misses}번은 구조 정보를 얻지 못했다(차단 안내인지 로그의 주소를 본다)"
+            )
         return text
 
 
@@ -82,6 +93,7 @@ async def collect(
     result = CollectResult()
     seen: set[str] = set()
     misses: list[str] = []  # 잇달아 구조 정보를 얻지 못한 주소
+    unreadable = 0
     try:
         async with aclosing(site.recipe_links(client, start_page)) as links:
             async for link in links:
@@ -110,16 +122,25 @@ async def collect(
                     await _save(store, page, result)
                 if received.status is PageStatus.EXTRACTED:
                     misses.clear()
-                elif not received.unreadable:
+                    unreadable = 0
+                elif received.unreadable:
+                    unreadable += 1
+                else:
                     misses.append(url)
                 if len(misses) >= MAX_CONSECUTIVE_MISSES:
                     logger.error(
                         "요청 %d번이 잇달아 구조 정보를 얻지 못해 멈춘다: %s. 이 주소들을 열어 보고, 차단 안내면 "
                         "시간을 두고 다시 돌린다. 차단 안내를 받은 줄은 지워야 다시 받는다(README)",
                         len(misses),
-                        ", ".join(misses),
+                        _quoted(misses),
                     )
                     result.stopped_by_misses = True
+                    break
+                if unreadable >= MAX_CONSECUTIVE_UNREADABLE:
+                    logger.error(
+                        "페이지 %d개의 구조 정보를 잇달아 읽지 못해 멈춘다. 사이트가 바뀌었는지 본다", unreadable
+                    )
+                    result.stopped_by_unreadable = True
                     break
                 if result.saved >= limit:
                     break
@@ -134,7 +155,15 @@ async def collect(
     except BaseException:  # Ctrl-C(CancelledError)로 멈출 때도 몇 장까지 봤는지 남긴다
         logger.error("수집이 중간에 멈췄다. 그때까지: %s", result.summary())
         raise
+    if misses and not result.stopped_by_misses:
+        result.trailing_misses = len(misses)
+        logger.warning("마지막 요청 %d번은 구조 정보를 얻지 못했다: %s", len(misses), _quoted(misses))
     return result
+
+
+def _quoted(urls: list[str]) -> str:
+    """README의 지우는 SQL에 그대로 붙일 수 있는 모양."""
+    return ", ".join(f"'{url}'" for url in urls)
 
 
 async def _save(store: PageStore, page: FetchedPage, result: CollectResult) -> None:
@@ -158,6 +187,7 @@ async def _receive(client: PoliteClient, url: str) -> _Received:
     if response.status_code != 200:
         logger.warning("받지 못했다: %s (HTTP %d)", url, response.status_code)
         return _Received()
+    recipe = None
     try:
         html, garbled = decode_text(response)
         recipe = find_recipe(html)
@@ -176,7 +206,7 @@ async def _receive(client: PoliteClient, url: str) -> _Received:
     except Exception:
         # 사이트가 준 페이지를 읽다 난 예외는 그 페이지의 실패로 센다
         logger.exception("페이지를 읽다 예외가 났다: %s", url)
-        return _Received()
+        return _Received(unreadable=recipe is not None)
     if not storable:
         logger.warning("구조 정보에 Postgres jsonb가 받지 않는 값(NUL·NaN 등)이 있어 저장하지 않는다: %s", url)
         return _Received(unreadable=True)

@@ -28,6 +28,13 @@ class _JsonLdBlocks(HTMLParser):
         ):
             self._current = []
 
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.handle_starttag(tag, attrs)
+        if tag == "script":
+            self.set_cdata_mode(tag)  # 브라우저처럼 <script/>를 닫힌 것으로 보지 않는다
+        else:
+            self.handle_endtag(tag)
+
     def handle_data(self, data: str) -> None:
         if self._current is not None:
             self._current.append(data)
@@ -87,8 +94,8 @@ def _find_in(data: Any) -> dict[str, Any] | None:
     kind = data.get("@type")
     if any(_is_recipe_type(each) for each in (kind if isinstance(kind, list) else [kind])):
         return data
-    # 페이지(WebPage)가 주된 내용으로 레시피를 mainEntity에 담기도 한다
-    return _find_in(data.get("@graph")) or _find_in(data.get("mainEntity"))
+    # 페이지(WebPage)가 주된 내용을 mainEntity나 hasPart에 담기도 한다. 관련 레시피를 잡지 않게 다른 자리는 보지 않는다
+    return _find_in(data.get("@graph")) or _find_in(data.get("mainEntity")) or _find_in(data.get("hasPart"))
 
 
 def _is_recipe_type(kind: Any) -> bool:

@@ -120,3 +120,22 @@ def test_BOM이나_주석_CDATA로_감싼_블록도_읽는다(template):
 @pytest.mark.parametrize("block", ["", "  \n", "\ufeff", "<!-- -->"])
 def test_빈_블록은_읽지_못한_블록으로_세지_않는다(block):
     assert find_recipe(page_with_json_ld(block)) is None
+
+
+def test_hasPart_안의_레시피를_찾는다():
+    recipe = fake_recipe()
+    block = json.dumps({"@type": "WebPage", "hasPart": [{"@type": "WebPageElement"}, recipe]}, ensure_ascii=False)
+
+    assert find_recipe(page_with_json_ld(block)) == recipe
+
+
+def test_관련_레시피는_그_페이지의_레시피로_보지_않는다():
+    block = json.dumps({"@type": "WebPage", "relatedLink": fake_recipe()}, ensure_ascii=False)
+
+    assert find_recipe(page_with_json_ld(block)) is None
+
+
+def test_스스로_닫은_script_태그도_읽는다():
+    page = '<script type="application/ld+json"/>{"@type": "Recipe", "name": "가짜 <b>"}</script><p>뒤</p>'
+
+    assert find_recipe(page) == {"@type": "Recipe", "name": "가짜 <b>"}

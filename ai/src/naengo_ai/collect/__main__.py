@@ -43,7 +43,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--limit",
         type=_positive_int,
         required=True,
-        help="새로 저장할 최대 줄 수(구조 정보가 없던 페이지와 404였던 페이지도 센다)",
+        help="새로 저장할 최대 줄 수(구조 정보가 없던 페이지와 404·410이었던 페이지도 센다)",
     )
     parser.add_argument("--start-page", type=_positive_int, default=1, help="레시피 목록을 몇째 장부터 볼지(기본 1)")
     parser.add_argument("--min-delay", type=_delay, default=MIN_DELAY_SECONDS, help="요청 사이 최소 간격(초, 기본 1)")

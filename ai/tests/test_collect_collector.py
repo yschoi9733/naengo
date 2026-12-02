@@ -20,7 +20,12 @@ from fake_site import (
     site_routes,
 )
 
-from naengo_ai.collect.collector import MAX_CONSECUTIVE_MISSES, CollectResult, collect
+from naengo_ai.collect.collector import (
+    MAX_CONSECUTIVE_MISSES,
+    MAX_CONSECUTIVE_UNREADABLE,
+    CollectResult,
+    collect,
+)
 from naengo_ai.collect.http import USER_AGENT, PoliteClient, RobotsUnavailable, new_http_client
 from naengo_ai.collect.sites import TenThousandRecipe
 from naengo_ai.collect.store import FetchedPage, PageStatus
@@ -79,7 +84,9 @@ async def test_받은_페이지를_상태별로_저장하고_사진_영상은_�
 
     result = await run(web, store)
 
-    assert result == CollectResult(last_list_page=1, saved=3, no_recipe=1, not_found=1, reached_list_end=True)
+    assert result == CollectResult(
+        last_list_page=1, saved=3, no_recipe=1, not_found=1, reached_list_end=True, trailing_misses=2
+    )
     pages = store.pages
     assert pages[(SITE.name, "101")].status is PageStatus.EXTRACTED
     assert pages[(SITE.name, "101")].recipe == recipe
@@ -231,7 +238,7 @@ async def test_요약에_수와_429_여부가_나온다():
     result = CollectResult(saved=5, no_recipe=1, not_found=2, failed=1, stopped_by_429=True)
 
     assert result.summary() == (
-        "새로 저장한 페이지 5개(구조 정보 없음 1개, 404 2개), 실패 1개 — 429(요청이 너무 많음)를 받아 멈췄다"
+        "새로 저장한 페이지 5개(구조 정보 없음 1개, 404·410 2개), 실패 1개 — 429(요청이 너무 많음)를 받아 멈췄다"
     )
 
 
@@ -330,7 +337,7 @@ async def test_구조_정보를_읽다_예상_못_한_예외가_나도_그_페�
 
 def test_요약에_목록을_몇_장까지_봤는지_나온다():
     assert CollectResult(saved=3, last_list_page=7).summary() == (
-        "새로 저장한 페이지 3개(구조 정보 없음 0개, 404 0개), 실패 0개, 목록은 7장까지 봤다"
+        "새로 저장한 페이지 3개(구조 정보 없음 0개, 404·410 0개), 실패 0개, 목록은 7장까지 봤다"
     )
 
 
@@ -394,6 +401,7 @@ async def test_robots_txt를_어떻게_적어도_규칙을_지킨다(body):
         "\n<!doctype html><html><body>가짜 점검 안내</body></html>",
         "Access denied",
         "Access denied\nHost: www.10000recipe.com\nIP: 192.0.2.1",
+        "Access denied\nUser-Agent: NaengoBot",
         "Sitemap: 점검 중",
         '{"error": "blocked"}',
         "<p>Disallow: /</p>",
@@ -551,7 +559,7 @@ async def test_구조_정보_없는_페이지가_잇달아_오면_저장하고_�
     )
     assert not result.ok
     assert recipe_url(ids[MAX_CONSECUTIVE_MISSES]) not in web.urls
-    assert recipe_url(ids[0]) in caplog.text
+    assert ", ".join(f"'{recipe_url(i)}'" for i in ids[:MAX_CONSECUTIVE_MISSES]) in caplog.text
 
 
 async def test_없는_레시피가_잇달아_있어도_다시_돌리면_그다음부터_받는다():
@@ -602,3 +610,47 @@ async def test_robots_txt가_레시피를_막으면_요청하지_않고_목록_�
     assert result == CollectResult(last_list_page=1, reached_list_end=True)
     assert not result.ok
     assert web.urls == [ROBOTS_URL, list_url(1), list_url(2)]
+
+
+async def test_구조_정보를_읽지_못한_페이지가_이어지면_멈춘다():
+    ids = [str(1000 + n) for n in range(MAX_CONSECUTIVE_UNREADABLE + 2)]
+    broken = html('<script type="application/ld+json">{"@type": "Recipe", </script>')
+    web = FakeWeb(site_routes([ids], pages={recipe_url(i): broken for i in ids}))
+
+    result = await run(web, limit=10)
+
+    assert result == CollectResult(last_list_page=1, failed=MAX_CONSECUTIVE_UNREADABLE, stopped_by_unreadable=True)
+    assert not result.ok
+    assert "잇달아 읽지 못해 멈췄다" in result.summary()
+    assert recipe_url(ids[MAX_CONSECUTIVE_UNREADABLE]) not in web.urls
+
+
+@pytest.mark.parametrize("stop", ["limit", "429"])
+async def test_끝나기_직전에_온_구조_정보_없는_페이지를_알린다(stop, caplog):
+    pages = {recipe_url("102"): BLOCKED, recipe_url("103"): BLOCKED}
+    if stop == "429":
+        pages[recipe_url("104")] = httpx2.Response(429)
+    web = FakeWeb(site_routes([["101", "102", "103", "104"]], pages=pages))
+
+    result = await run(web, limit=3 if stop == "limit" else 10)
+
+    assert result.saved == 3
+    assert result.trailing_misses == 2
+    assert result.ok is (stop == "limit")
+    assert "마지막 요청 2번은 구조 정보를 얻지 못했다" in result.summary()
+    assert f"'{recipe_url('102')}', '{recipe_url('103')}'" in caplog.text
+
+
+async def test_깊은_중첩은_차단의_신호로_세지_않는다():
+    nested: list = []
+    for _ in range(2000):
+        nested = [nested]
+    block = json.dumps({**fake_recipe(), "recipeInstructions": "__N__"}).replace('"__N__"', json.dumps(nested))
+    ids = [str(100 + n) for n in range(MAX_CONSECUTIVE_MISSES)]
+    pages = {recipe_url(i): html("", status=403) for i in ids[:-1]}
+    pages[recipe_url(ids[-1])] = html(page_with_json_ld(block))
+
+    result = await run(FakeWeb(site_routes([ids], pages=pages)))
+
+    assert not result.stopped_by_misses
+    assert result.trailing_misses == MAX_CONSECUTIVE_MISSES - 1
