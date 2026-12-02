@@ -15,9 +15,11 @@ REQUEST_TIMEOUT_SECONDS = 20.0
 # 요청이 실패했다는 예외. InvalidURL은 HTTPError가 아니라 따로 적는다
 REQUEST_ERRORS = (httpx2.HTTPError, httpx2.InvalidURL)
 
-_ROBOTS_LINE = re.compile(r"\s*(user-?agent|allow|disallow|crawl-delay|request-rate|sitemap|host)\s*:", re.IGNORECASE)
-# "User-agent: NaengoBot/1.0"의 버전. protego는 떼고 견주지 않아, 그대로 두면 이 이름의 규칙을 놓친다
-_AGENT_VERSION = re.compile(r"^(\s*user-?agent\s*:\s*[a-z_-]+)/\S*", re.IGNORECASE | re.MULTILINE)
+# robots.txt의 규칙 줄. Host:처럼 차단 안내문에도 나오는 줄은 규칙으로 보지 않는다
+_ROBOTS_LINE = re.compile(
+    r"\s*(?:(?:user-?agent|allow|disallow|crawl-delay|request-rate)\s*:|sitemap\s*:\s*https?://)", re.IGNORECASE
+)
+_AGENT_LINE = re.compile(r"^\s*user-?agent\s*:([^#\r\n]*).*$", re.IGNORECASE | re.MULTILINE)
 
 
 class RobotsUnavailable(Exception):
@@ -52,6 +54,12 @@ def decode_text(response: httpx2.Response) -> tuple[str, bool]:
         return response.content.decode("utf-8-sig"), False
     except UnicodeDecodeError:
         return response.content.decode("utf-8-sig", "replace"), True
+
+
+def _plain_agents(line: re.Match[str]) -> str:
+    """protego는 이름이 통째로 같아야 그 묶음을 적용해서, 버전·설명을 떼고 쉼표로 적은 이름을 줄마다 나눈다."""
+    names = [match.group() for part in line.group(1).split(",") if (match := re.match(r"[\w*.-]+", part.strip()))]
+    return "\n".join(f"User-agent: {name}" for name in names) or line.group()
 
 
 class PoliteClient:
@@ -96,11 +104,13 @@ class PoliteClient:
         if text.lstrip().startswith("<") or (lines and not any(_ROBOTS_LINE.match(line) for line in lines)):
             raise RobotsUnavailable(f"{url}: robots.txt가 아닌 내용이 왔다")
         # 표준 라이브러리 해석기는 와일드카드(*·$)와 소수 Crawl-delay를 읽지 못해 RFC 9309를 따르는 protego로 읽는다
-        robots = Protego.parse(_AGENT_VERSION.sub(r"\1", text))
+        robots = Protego.parse(_AGENT_LINE.sub(_plain_agents, text))
         delay = robots.crawl_delay(USER_AGENT) or 0.0
         request_rate = robots.request_rate(USER_AGENT)
         if request_rate is not None and request_rate.requests > 0:
             delay = max(delay, request_rate.seconds / request_rate.requests)
+        if robots.visit_time(USER_AGENT) is not None:
+            raise RobotsUnavailable(f"{url}: 방문 시간대(Visit-time)를 정해 두었는데 따르는 기능이 없다")
         if delay > MAX_ROBOTS_DELAY_SECONDS:
             raise RobotsUnavailable(
                 f"{url}: 요청 간격 {delay:g}초를 요구한다(따를 수 있는 상한 {MAX_ROBOTS_DELAY_SECONDS:g}초)"

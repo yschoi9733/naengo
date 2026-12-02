@@ -94,8 +94,10 @@ async def collect(
                     continue
                 seen.add(recipe_id)
                 if await store.has(site.name, recipe_id):
-                    # 저장한 레시피를 사이에 둔 실패는 잇단 실패가 아니다(흩어진 실패가 다시 돌릴 때 이어 붙지 않게)
+                    # 저장한 레시피를 사이에 둔 실패는 잇단 실패가 아니다(흩어진 실패가 다시 돌릴 때 이어 붙지 않게).
+                    # 요청한 것이 아니라서 막히지 않았다는 근거는 못 되니, 쌓아 둔 줄은 저장하지 않고 버린다
                     misses.clear()
+                    _drop(pending)
                     continue
                 url = site.recipe_url(recipe_id)
                 received = None
@@ -152,12 +154,14 @@ async def collect(
     except BaseException:  # Ctrl-C(CancelledError)로 멈출 때도 몇 장까지 봤는지 남긴다
         logger.error("수집이 중간에 멈췄다. 그때까지: %s", result.summary())
         raise
-    if pending:
-        logger.info(
-            "저장하지 않은 페이지(다음 실행에서 다시 받는다): %s",
-            ", ".join(page.url for page in pending),
-        )
+    _drop(pending)
     return result
+
+
+def _drop(pages: list[FetchedPage]) -> None:
+    if pages:
+        logger.info("저장하지 않은 페이지(다음 실행에서 다시 받는다): %s", ", ".join(page.url for page in pages))
+    pages.clear()
 
 
 async def _save(store: PageStore, pages: list[FetchedPage], result: CollectResult) -> None:
@@ -178,7 +182,7 @@ async def _receive(site: Site, client: PoliteClient, url: str) -> _Received | No
     except REQUEST_ERRORS as e:
         logger.warning("받지 못했다: %s (%r)", url, e)
         return None
-    if response.status_code == 404:
+    if response.status_code in (404, 410):  # 410은 영구히 없앴다는 뜻이다
         return _Received(status=PageStatus.NOT_FOUND)
     if response.status_code != 200:
         logger.warning("받지 못했다: %s (HTTP %d)", url, response.status_code)

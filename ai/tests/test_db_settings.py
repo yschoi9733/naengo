@@ -12,13 +12,13 @@ POSTGRES_ENV = ("POSTGRES_HOST", "POSTGRES_PORT", "POSTGRES_DB", "POSTGRES_USER"
 
 
 @pytest.fixture(autouse=True)
-def no_postgres_env(monkeypatch):
+def no_postgres_env(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in POSTGRES_ENV:
         monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture
-def env_file(tmp_path):
+def env_file(tmp_path: Path) -> Path:
     path = tmp_path / ".env"
     path.write_text("DB_USERNAME=naengo\nDB_PASSWORD=mysql-password\nPOSTGRES_PASSWORD=file-password\n")
     return path

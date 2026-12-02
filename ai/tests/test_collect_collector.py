@@ -374,7 +374,7 @@ async def test_구조_정보를_읽다_예상_못_한_예외가_나도_그_페�
 
     real = collector.find_recipe
 
-    def flaky(html_text: str):
+    def flaky(html_text: str) -> dict | None:
         if "가짜 레시피 101" in html_text:
             raise RuntimeError("가짜 파서 오류")
         return real(html_text)
@@ -510,6 +510,8 @@ async def test_robots_txt에_BOM이나_CRLF가_있어도_규칙을_지킨다(bod
     [
         "\n<!doctype html><html><body>가짜 점검 안내</body></html>",
         "Access denied",
+        "Access denied\nHost: www.10000recipe.com\nIP: 192.0.2.1",
+        "Sitemap: 점검 중",
         '{"error": "blocked"}',
         "<p>Disallow: /</p>",
     ],
@@ -636,11 +638,62 @@ async def test_구조_정보를_꺼낸_줄을_먼저_저장한다():
     assert list(store.pages) == [(SITE.name, "102")]
 
 
-async def test_robots_txt의_이름에_버전이_붙어도_규칙을_지킨다():
-    robots = "User-agent: NaengoBot/1.0\nDisallow: /recipe/102\n\nUser-agent: *\nDisallow: /admin/\n"
+async def test_저장한_레시피_사이사이로_온_차단_안내는_저장하지_않는다():
+    new = [str(1000 + n) for n in range(12)]
+    stored = [str(2000 + n) for n in range(12)]
+    ids = [recipe_id for pair in zip(new, stored, strict=True) for recipe_id in pair]
+    blocked = html("<html><body><p>가짜 접근 제한 안내</p></body></html>")
+    web = FakeWeb(site_routes([[*ids, "3000"]], pages={recipe_url(i): blocked for i in new}))
+    store = MemoryStore([saved_page(i) for i in stored])
+
+    result = await run(web, store)
+
+    assert result == CollectResult(last_list_page=1, saved=1, reached_list_end=True)
+    assert not await store.has(SITE.name, new[0])
+    assert await store.has(SITE.name, "3000")
+
+
+async def test_410도_없는_페이지로_저장한다():
+    web = FakeWeb(site_routes([["101", "102"]], pages={recipe_url("101"): html("", status=410)}))
+
+    result = await run(web)
+
+    assert result == CollectResult(last_list_page=1, saved=2, not_found=1, reached_list_end=True)
+
+
+@pytest.mark.parametrize(
+    "agent",
+    [
+        "NaengoBot",
+        "naengobot",
+        "NaengoBot/1.0",
+        "NaengoBot/1.0 (recipe)",
+        "NaengoBot, OtherBot",
+        "OtherBot,NaengoBot/2 # 주석",
+    ],
+)
+async def test_robots_txt의_이름을_어떻게_적어도_규칙을_지킨다(agent):
+    robots = f"User-agent: *\nDisallow: /admin/\n\nUser-agent: {agent}\nDisallow: /recipe/102\n"
     web = FakeWeb(site_routes([["101", "102", "103"]], robots=robots))
 
     await run(web)
 
     assert recipe_url("102") not in web.urls
     assert recipe_url("103") in web.urls
+
+
+async def test_다른_봇의_규칙은_따르지_않는다():
+    robots = "User-agent: dotbot\nDisallow: /\n\nUser-agent: *\nDisallow: /admin/\n"
+    web = FakeWeb(site_routes([["101"]], robots=robots))
+
+    await run(web)
+
+    assert recipe_url("101") in web.urls
+
+
+async def test_robots_txt가_방문_시간대를_정하면_요청하지_않고_멈춘다():
+    web = FakeWeb(site_routes([["101"]], robots="User-agent: *\nVisit-time: 0200-0500\n"))
+
+    with pytest.raises(RobotsUnavailable):
+        await run(web)
+    assert web.urls == [ROBOTS_URL]
