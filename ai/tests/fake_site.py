@@ -62,6 +62,10 @@ def html(body: str, status: int = 200) -> httpx2.Response:
     return httpx2.Response(status, text=body, headers={"Content-Type": "text/html; charset=utf-8"})
 
 
+# 없는 레시피에 사이트가 주는 안내(실제 페이지를 옮긴 것이 아니라 알아보는 모양만 손으로 만들었다)
+MISSING_PAGE = "<script> alert('레시피 정보가 없습니다.'); location.replace('/fake-home'); </script>\n"
+
+
 class FakeWeb:
     """주소마다 응답을 정해 두고, 들어온 요청을 차례로 남기는 가짜 전송."""
 

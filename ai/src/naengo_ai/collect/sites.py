@@ -32,9 +32,17 @@ class Site(Protocol):
 
     def recipe_links(self, client: PoliteClient, start_page: int) -> AsyncGenerator[RecipeLink]: ...
 
+    def is_missing_page(self, html: str) -> bool:
+        """그 레시피가 없다고 사이트가 알리는 페이지인지. 차단 안내와 헷갈리지 않게, 확실한 모양만 참으로 본다."""
+        ...
+
 
 _BASE_URL = "https://www.10000recipe.com"
 _RECIPE_PATH = re.compile(r"/recipe/(\d+)")
+# 없는 레시피에는 404가 아니라, 알림을 띄우고 첫 화면으로 보내는 이 스크립트 하나만 200으로 온다
+_MISSING_PAGE = re.compile(
+    r"<script>\s*alert\('레시피 정보가 없습니다\.'\);\s*location\.replace\('[^']*'\);\s*</script>"
+)
 
 
 class _Links(HTMLParser):
@@ -71,6 +79,9 @@ class TenThousandRecipe:
 
     def recipe_url(self, recipe_id: str) -> str:
         return f"{self.base_url}/recipe/{recipe_id}"
+
+    def is_missing_page(self, html: str) -> bool:
+        return _MISSING_PAGE.fullmatch(html.strip()) is not None
 
     def list_url(self, page: int) -> str:
         return f"{self.base_url}/recipe/list.html?order=reco&page={page}"

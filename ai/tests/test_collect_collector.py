@@ -5,6 +5,7 @@ import httpx2
 import pytest
 from fake_site import (
     MEDIA_HOSTS,
+    MISSING_PAGE,
     ROBOTS,
     ROBOTS_URL,
     FakeWeb,
@@ -69,7 +70,7 @@ async def test_받은_페이지를_상태별로_저장하고_사진_영상은_�
             [["102", "103", "101"]],
             pages={
                 recipe_url("101"): html(recipe_page(recipe)),
-                recipe_url("102"): html("<script>alert('레시피 정보가 없습니다.');</script>"),
+                recipe_url("102"): html("<html><body><p>가짜 안내</p></body></html>"),
                 recipe_url("103"): html("", status=404),
             },
         )
@@ -444,3 +445,44 @@ async def test_robots_txt가_터무니없이_긴_간격을_요구하면_요청�
     with pytest.raises(RobotsUnavailable):
         await run(web)
     assert web.urls == [ROBOTS_URL]
+
+
+async def test_사이트가_없다고_알린_레시피는_잇달아_나와도_저장하고_멈추지_않는다():
+    missing = [str(100 + n) for n in range(MAX_CONSECUTIVE_MISSES + 2)]
+    routes = site_routes([[*missing, "200"]], pages={recipe_url(i): html(MISSING_PAGE) for i in missing})
+    store = MemoryStore()
+
+    result = await run(FakeWeb(routes), store)
+    again_web = FakeWeb(routes)
+    again = await run(again_web, store)
+
+    assert result == CollectResult(
+        last_list_page=1, saved=len(missing) + 1, no_recipe=len(missing), reached_list_end=True
+    )
+    assert store.pages[(SITE.name, missing[0])].status is PageStatus.NO_RECIPE
+    assert again == CollectResult(last_list_page=1, reached_list_end=True)
+    assert again_web.urls == [ROBOTS_URL, list_url(1), list_url(2)]
+
+
+async def test_사이트가_없다고_알린_레시피는_잇단_셈을_끊지도_않는다():
+    blocked = [str(100 + n) for n in range(MAX_CONSECUTIVE_MISSES)]
+    ids = [*blocked[:2], "150", *blocked[2:], "200"]
+    pages = {recipe_url(i): html("<html><body><p>가짜 접근 제한 안내</p></body></html>") for i in blocked}
+    web = FakeWeb(site_routes([ids], pages=pages | {recipe_url("150"): html(MISSING_PAGE)}))
+    store = MemoryStore()
+
+    result = await run(web, store)
+
+    assert result == CollectResult(last_list_page=1, saved=1, no_recipe=1, stopped_by_misses=True)
+    assert list(store.pages) == [(SITE.name, "150")]
+    assert recipe_url("200") not in web.urls
+
+
+async def test_없다고_알린_레시피도_limit에_들어간다():
+    pages = {recipe_url(i): html(MISSING_PAGE) for i in ("101", "102", "103")}
+    web = FakeWeb(site_routes([["101", "102", "103"]], pages=pages))
+
+    result = await run(web, limit=2)
+
+    assert result == CollectResult(last_list_page=1, saved=2, no_recipe=2)
+    assert recipe_url("103") not in web.urls
