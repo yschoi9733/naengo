@@ -54,6 +54,7 @@ def find_recipe(html: str) -> dict[str, Any] | None:
     parser = _JsonLdBlocks()
     parser.feed(html)
     parser.close()
+    found: dict[str, Any] | None = None
     broken = 0
     for block in (text.strip().removeprefix("\ufeff").strip() for text in parser.blocks):
         if not block:
@@ -69,8 +70,10 @@ def find_recipe(html: str) -> dict[str, Any] | None:
                 raise JsonLdError("레시피가 든 JSON-LD 블록을 JSON으로 읽지 못했다") from None
             broken += 1
             continue
-        if recipe is not None:
-            return recipe
+        if recipe is not None and found is None:
+            found = recipe
+    if found is not None:
+        return found
     if broken:
         raise JsonLdError(f"JSON으로 읽지 못한 JSON-LD 블록 {broken}개")
     return None

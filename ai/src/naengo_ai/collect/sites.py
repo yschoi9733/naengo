@@ -33,7 +33,7 @@ class Site(Protocol):
 
 
 _BASE_URL = "https://www.10000recipe.com"
-_RECIPE_PATH = re.compile(r"/recipe/(\d+)")
+_RECIPE_PATH = re.compile(r"/recipe/([0-9]+)/?")
 
 
 class _Links(HTMLParser):
@@ -54,12 +54,12 @@ def parse_recipe_ids(html: str) -> list[str]:
     ids: list[str] = []
     for href in parser.hrefs:
         try:
-            link = urlsplit(urljoin(f"{_BASE_URL}/recipe/list.html", href))
+            link = urlsplit(urljoin(f"{_BASE_URL}/recipe/list.html", href.strip()))
         except ValueError:
             logger.warning("목록에서 읽을 수 없는 주소를 건너뛴다: %r", href)
             continue
         match = _RECIPE_PATH.fullmatch(link.path)
-        if link.netloc == urlsplit(_BASE_URL).netloc and match:
+        if link.hostname == urlsplit(_BASE_URL).hostname and match:
             ids.append(match.group(1))
     return list(dict.fromkeys(ids))
 

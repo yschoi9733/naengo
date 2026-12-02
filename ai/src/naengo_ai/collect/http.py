@@ -21,6 +21,9 @@ _ROBOTS_LINE = re.compile(
     r"\s*(?:(?:allow|disallow|crawl-delay|request-rate)\s*:|sitemap\s*:\s*https?://)", re.IGNORECASE
 )
 
+_ROBOTS_RULE = re.compile(r"\s*(?:allow|disallow|crawl-delay|request-rate|visit-time)\s*:", re.IGNORECASE)
+_ROBOTS_AGENT = re.compile(r"\s*user-?agent\s*:", re.IGNORECASE)
+
 
 class RobotsUnavailable(Exception):
     """robots.txt를 받지 못했거나 따를 수 없다. 이때는 페이지를 하나도 요청하지 않는다."""
@@ -97,6 +100,10 @@ class PoliteClient:
         lines = [line for line in text.splitlines() if line.split("#")[0].strip()]
         if text.lstrip().startswith("<") or (lines and not any(_ROBOTS_LINE.match(line) for line in lines)):
             raise RobotsUnavailable(f"{url}: robots.txt가 아닌 내용이 왔다")
+        # protego는 User-agent 줄 앞에 있는 규칙을 조용히 버린다
+        first_rule = next((line for line in lines if _ROBOTS_RULE.match(line)), None)
+        if first_rule is not None and not any(_ROBOTS_AGENT.match(line) for line in lines[: lines.index(first_rule)]):
+            raise RobotsUnavailable(f"{url}: 누구에게 적용할지(User-agent) 알 수 없는 규칙이 있다")
         # 표준 라이브러리 해석기는 와일드카드(*·$)와 소수 Crawl-delay를 읽지 못해 RFC 9309를 따르는 protego로 읽는다
         robots = Protego.parse(text)
         delay = robots.crawl_delay(USER_AGENT) or 0.0

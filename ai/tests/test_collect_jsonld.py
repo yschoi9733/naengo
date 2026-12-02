@@ -119,8 +119,10 @@ def test_주석이나_CDATA로_감싼_블록은_읽지_못한_것으로_센다(t
 def test_레시피가_든_블록이_깨졌으면_다른_블록의_레시피로_대신하지_않는다(kind):
     broken = f'{{"@type": {kind}, "name": "본문",}}'
 
-    with pytest.raises(JsonLdError):
-        find_recipe(page_with_json_ld(broken, json.dumps(fake_recipe("관련"), ensure_ascii=False)))
+    related = json.dumps(fake_recipe("관련"), ensure_ascii=False)
+    for blocks in [(broken, related), (related, broken)]:
+        with pytest.raises(JsonLdError):
+            find_recipe(page_with_json_ld(*blocks))
 
 
 @pytest.mark.parametrize("block", ["", "  \n", "\ufeff"])
@@ -160,3 +162,9 @@ def test_깨진_블록이_아주_길어도_금방_읽는다():
     with pytest.raises(JsonLdError):
         find_recipe(page_with_json_ld(block))
     assert time.perf_counter() - started < 5
+
+
+def test_레시피가_여럿이면_첫_레시피를_꺼낸다():
+    first, second = fake_recipe("첫째"), fake_recipe("둘째")
+
+    assert find_recipe(page_with_json_ld(json.dumps(first), json.dumps(second))) == first

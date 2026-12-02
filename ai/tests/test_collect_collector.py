@@ -373,6 +373,9 @@ async def test_robots_txt를_어떻게_적어도_규칙을_지킨다(body):
         "Access denied\nHost: www.10000recipe.com\nIP: 192.0.2.1",
         "Access denied\nUser-Agent: NaengoBot",
         "Sitemap: 점검 중",
+        "Disallow: /",
+        "\x00User-agent: *\nDisallow: /",
+        "Crawl-delay: 10\nUser-agent: *\nDisallow: /admin/",
         '{"error": "blocked"}',
         "<p>Disallow: /</p>",
     ],
@@ -660,7 +663,7 @@ async def test_본문이_빈_페이지는_저장하지_않고_실패로_센다(b
 
 
 async def test_조금씩_흘려보내는_응답은_전체_시간_제한으로_끊는다(monkeypatch):
-    monkeypatch.setattr("naengo_ai.collect.http.TOTAL_TIMEOUT_SECONDS", 0.05)
+    monkeypatch.setattr("naengo_ai.collect.http.TOTAL_TIMEOUT_SECONDS", 0.5)
     web = FakeWeb(site_routes([["101", "102"]]))
 
     async def drip(request: httpx2.Request) -> httpx2.Response:

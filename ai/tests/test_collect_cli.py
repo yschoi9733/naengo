@@ -55,12 +55,15 @@ def test_Ctrl_C로_멈추면_트레이스백_없이_130으로_끝난다(monkeypa
 
 
 @pytest.mark.anyio
-async def test_수집하다_DB_오류가_나면_트레이스백_없이_안내하고_1로_끝난다(monkeypatch, capsys):
+@pytest.mark.parametrize(
+    "error", [DBAPIError("가짜", None, Exception("가짜 연결 끊김")), ConnectionRefusedError("가짜 연결 거절")]
+)
+async def test_수집하다_DB_오류가_나면_트레이스백_없이_안내하고_1로_끝난다(error, monkeypatch, capsys):
     async def ready(self: object) -> None:
         return None
 
     async def broken(*args: object, **kwargs: object) -> None:
-        raise DBAPIError("가짜", None, Exception("가짜 연결 끊김"))
+        raise error
 
     monkeypatch.setattr(cli.PostgresPageStore, "check_ready", ready)
     monkeypatch.setattr(cli, "collect", broken)

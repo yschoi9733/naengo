@@ -77,7 +77,7 @@ async def run(args: argparse.Namespace, settings: DatabaseSettings) -> int:
             except RobotsUnavailable as e:
                 print(f"robots.txt를 받지 못했거나 따를 수 없어 수집하지 않고 멈춘다: {e}", file=sys.stderr)
                 return 1
-            except DBAPIError as e:
+            except (DBAPIError, OSError) as e:  # 연결 거절은 DBAPIError로 감싸지 않고 OSError 그대로 온다
                 print(f"수집하다 Postgres 오류로 멈췄다. 다시 돌리면 저장한 레시피는 건너뛴다\n{e!r}", file=sys.stderr)
                 return 1
     finally:

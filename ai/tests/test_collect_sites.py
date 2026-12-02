@@ -19,9 +19,13 @@ def test_같은_사이트의_절대_주소도_읽고_다른_사이트_주소는_
         '<a href="https://www.10000recipe.com/recipe/101">a</a>'
         '<a href="/recipe/102?from=list">b</a>'
         '<a href="https://other.example/recipe/103">c</a>'
+        '<a href=" /recipe/104/ ">d</a>'
+        '<a href="https://www.10000recipe.com:443/recipe/105">e</a>'
+        '<a href="/recipe/７７">f</a>'
+        '<a href="https://www.10000recipe.com:bad/recipe/106">g</a>'
     )
 
-    assert parse_recipe_ids(page) == ["101", "102"]
+    assert parse_recipe_ids(page) == ["101", "102", "104", "105", "106"]
 
 
 def test_읽을_수_없는_href는_건너뛴다():
