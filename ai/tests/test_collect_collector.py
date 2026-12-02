@@ -486,3 +486,93 @@ async def test_없다고_알린_레시피도_limit에_들어간다():
 
     assert result == CollectResult(last_list_page=1, saved=2, no_recipe=2)
     assert recipe_url("103") not in web.urls
+
+
+@pytest.mark.parametrize(
+    "body",
+    [b"\xef\xbb\xbfUser-agent: *\nDisallow: /recipe/1\n", b"User-agent: *\r\nDisallow: /recipe/1\r\n"],
+    ids=["BOM", "CRLF"],
+)
+async def test_robots_txt에_BOM이나_CRLF가_있어도_규칙을_지킨다(body):
+    routes = site_routes([["101", "200"]])
+    routes[ROBOTS_URL] = httpx2.Response(200, content=body)
+    web = FakeWeb(routes)
+
+    await run(web)
+
+    assert recipe_url("101") not in web.urls
+    assert recipe_url("200") in web.urls
+
+
+async def test_robots_txt_자리에_HTML이_오면_요청하지_않고_멈춘다():
+    routes = site_routes([["101"]])
+    routes[ROBOTS_URL] = html("\n<!doctype html><html><body>가짜 점검 안내</body></html>")
+    web = FakeWeb(routes)
+
+    with pytest.raises(RobotsUnavailable):
+        await run(web)
+    assert web.urls == [ROBOTS_URL]
+
+
+async def test_사람이_정한_긴_간격은_robots_txt_상한과_상관없다():
+    sleep = SleepRecorder()
+    async with new_http_client(FakeWeb(site_routes([["101"]])).transport()) as http:
+        client = PoliteClient(http, min_delay=90, max_delay=90, sleep=sleep)
+        result = await collect(SITE, client, MemoryStore(), limit=5, now=lambda: NOW)
+
+    assert result.saved == 1
+    assert set(sleep.seconds) == {90}
+
+
+def page_bytes(content: bytes, content_type: str = "text/html") -> httpx2.Response:
+    return httpx2.Response(200, content=content, headers={"Content-Type": content_type})
+
+
+@pytest.mark.parametrize("charset", ["idna", "base64", "unknown-charset"])
+async def test_헤더의_문자셋이_이상해도_수집이_죽지_않는다(charset):
+    page = page_bytes(recipe_page(fake_recipe()).encode(), f"text/html; charset={charset}")
+    web = FakeWeb(site_routes([["101", "102"]], pages={recipe_url("101"): page}))
+    store = MemoryStore()
+
+    result = await run(web, store)
+
+    assert result.ok
+    assert store.pages[(SITE.name, "101")].recipe == fake_recipe()
+
+
+@pytest.mark.parametrize(
+    ("prefix", "encoding", "content_type"),
+    [
+        ('<meta charset="euc-kr">', "euc-kr", "text/html"),
+        ('<meta http-equiv="Content-Type" content="text/html; charset=euc-kr">', "cp949", "text/html"),
+        ("", "cp949", "text/html; charset=euc-kr"),
+        ("\ufeff", "utf-8", "text/html"),
+    ],
+    ids=["meta", "meta(확장 완성형)", "헤더", "UTF-8 BOM"],
+)
+async def test_밝힌_문자셋으로_읽는다(prefix, encoding, content_type):
+    recipe = fake_recipe("가짜 똠얌" if encoding != "euc-kr" else "가짜 볶음")
+    page = page_bytes((prefix + recipe_page(recipe)).encode(encoding), content_type)
+    store = MemoryStore()
+
+    await run(FakeWeb(site_routes([["101"]], pages={recipe_url("101"): page})), store)
+
+    assert store.pages[(SITE.name, "101")].recipe == recipe
+
+
+async def test_문자셋을_몰라_깨진_구조_정보는_저장하지_않고_실패로_센다():
+    page = page_bytes(recipe_page(fake_recipe()).encode("euc-kr"))
+    store = MemoryStore()
+
+    result = await run(FakeWeb(site_routes([["101", "102"]], pages={recipe_url("101"): page})), store)
+
+    assert result == CollectResult(last_list_page=1, saved=1, failed=1, reached_list_end=True)
+    assert list(store.pages) == [(SITE.name, "102")]
+
+
+async def test_주소_오류도_그_페이지만_실패로_센다():
+    web = FakeWeb(site_routes([["101", "102"]], pages={recipe_url("101"): httpx2.InvalidURL("가짜 주소 오류")}))
+
+    result = await run(web)
+
+    assert result == CollectResult(last_list_page=1, saved=1, failed=1, reached_list_end=True)

@@ -5,10 +5,9 @@ from html.parser import HTMLParser
 from typing import Protocol
 from urllib.parse import urljoin, urlsplit
 
-import httpx2
 from pydantic import BaseModel
 
-from naengo_ai.collect.http import Disallowed, PoliteClient
+from naengo_ai.collect.http import REQUEST_ERRORS, Disallowed, PoliteClient, decode_text
 
 logger = logging.getLogger(__name__)
 
@@ -94,12 +93,12 @@ class TenThousandRecipe:
             url = self.list_url(page)
             try:
                 response = await client.get(url)
-            except (httpx2.HTTPError, Disallowed) as e:
+            except (*REQUEST_ERRORS, Disallowed) as e:
                 raise ListPageError(f"{url}: {e!r}") from e
             if response.status_code != 200:
                 raise ListPageError(f"{url}: HTTP {response.status_code}")
             try:
-                ids = parse_recipe_ids(response.text)
+                ids = parse_recipe_ids(decode_text(response)[0])
             except Exception as e:
                 raise ListPageError(f"{url}: 목록을 읽다 예외가 났다 ({e!r})") from e
             logger.info("목록 %d장: 레시피 %d개", page, len(ids))

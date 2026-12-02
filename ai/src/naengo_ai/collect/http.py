@@ -1,6 +1,8 @@
 import asyncio
+import codecs
 import math
 import random
+import re
 from collections.abc import Awaitable, Callable
 
 import httpx2
@@ -11,6 +13,9 @@ MIN_DELAY_SECONDS = 1.0
 # robots.txt가 이보다 긴 간격을 요구하면 따를 수 없는 것으로 보고 수집하지 않는다(몇백 개도 며칠 걸린다)
 MAX_ROBOTS_DELAY_SECONDS = 60.0
 REQUEST_TIMEOUT_SECONDS = 20.0
+# 요청이 실패했다는 예외. InvalidURL은 HTTPError가 아니라 따로 적는다
+REQUEST_ERRORS = (httpx2.HTTPError, httpx2.InvalidURL)
+_META_CHARSET = re.compile(rb"<meta[^>]+charset\s*=\s*[\"']?\s*([\w.:-]+)", re.IGNORECASE)
 
 
 class RobotsUnavailable(Exception):
@@ -37,6 +42,21 @@ def new_http_client(transport: httpx2.AsyncBaseTransport | None = None) -> httpx
         follow_redirects=False,
         transport=transport,
     )
+
+
+def decode_text(response: httpx2.Response) -> tuple[str, bool]:
+    """본문을 글자로 바꾼다. 둘째 값은 알맞은 문자셋으로 읽지 못해 글자가 깨졌을 수 있는지다."""
+    content = response.content
+    meta = _META_CHARSET.search(content[:2048])
+    name = response.charset_encoding or (meta.group(1).decode("ascii", "replace") if meta else "utf-8")
+    if content.startswith(codecs.BOM_UTF8):
+        name = "utf-8-sig"
+    try:
+        # 브라우저처럼 euc-kr은 확장 완성형(cp949)으로 읽는다
+        name = "cp949" if codecs.lookup(name).name == "euc_kr" else name
+        return content.decode(name), False
+    except (LookupError, UnicodeError):
+        return content.decode("utf-8", "replace"), True
 
 
 class PoliteClient:
@@ -68,24 +88,28 @@ class PoliteClient:
         url = f"{base_url}/robots.txt"
         try:
             response = await self._send(url)
-        except httpx2.HTTPError as e:
+        except REQUEST_ERRORS as e:
             raise RobotsUnavailable(f"{url}: {e!r}") from e
         # RFC 9309는 4xx를 "제한 없음"으로 보지만, 이슈에서 정한 대로 200이 아니면(넘겨주기·404 포함) 받지 못한 것으로
         # 보고 멈춘다
         if response.status_code != 200:
             raise RobotsUnavailable(f"{url}: HTTP {response.status_code}")
+        # robots.txt는 UTF-8이다(RFC 9309). BOM을 떼지 않으면 첫 묶음의 규칙을 놓친다
+        text = response.content.decode("utf-8-sig", "replace")
+        # 200으로 온 차단·점검 안내 HTML은 규칙이 하나도 없는 robots.txt로 읽혀 모두 허락된다
+        if text.lstrip().startswith("<"):
+            raise RobotsUnavailable(f"{url}: robots.txt가 아니라 HTML이 왔다")
         # 표준 라이브러리 해석기는 와일드카드(*·$)와 소수 Crawl-delay를 읽지 못해 RFC 9309를 따르는 protego로 읽는다
-        robots = Protego.parse(response.text)
-        crawl_delay = robots.crawl_delay(USER_AGENT)
-        if crawl_delay is not None:
-            self._min_delay = max(self._min_delay, crawl_delay)
+        robots = Protego.parse(text)
+        delay = robots.crawl_delay(USER_AGENT) or 0.0
         request_rate = robots.request_rate(USER_AGENT)
         if request_rate is not None and request_rate.requests > 0:
-            self._min_delay = max(self._min_delay, request_rate.seconds / request_rate.requests)
-        if self._min_delay > MAX_ROBOTS_DELAY_SECONDS:
+            delay = max(delay, request_rate.seconds / request_rate.requests)
+        if delay > MAX_ROBOTS_DELAY_SECONDS:
             raise RobotsUnavailable(
-                f"{url}: 요청 간격 {self._min_delay:g}초를 요구한다(따를 수 있는 상한 {MAX_ROBOTS_DELAY_SECONDS:g}초)"
+                f"{url}: 요청 간격 {delay:g}초를 요구한다(따를 수 있는 상한 {MAX_ROBOTS_DELAY_SECONDS:g}초)"
             )
+        self._min_delay = max(self._min_delay, delay)
         self._max_delay = max(self._max_delay, self._min_delay)
         self._robots = robots
 

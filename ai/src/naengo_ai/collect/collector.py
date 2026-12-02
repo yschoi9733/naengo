@@ -1,13 +1,13 @@
+import json
 import logging
 from collections.abc import Callable
 from contextlib import aclosing
 from datetime import UTC, datetime
 from typing import Any
 
-import httpx2
 from pydantic import BaseModel
 
-from naengo_ai.collect.http import PoliteClient, TooManyRequests
+from naengo_ai.collect.http import REQUEST_ERRORS, PoliteClient, TooManyRequests, decode_text
 from naengo_ai.collect.jsonld import JsonLdError, find_recipe
 from naengo_ai.collect.sites import ListPageError, Site
 from naengo_ai.collect.store import FetchedPage, PageStatus, PageStore, jsonb_storable
@@ -56,6 +56,12 @@ class CollectResult(BaseModel):
         return text
 
 
+class _Received(BaseModel):
+    status: PageStatus
+    recipe: dict[str, Any] | None = None
+    missing: bool = False  # 사이트가 없다고 알린 레시피
+
+
 def _utc_now() -> datetime:
     return datetime.now(UTC)
 
@@ -100,27 +106,26 @@ async def collect(
                 if received is None:
                     misses.append(url)
                 else:
-                    status, recipe, missing = received
                     page = FetchedPage(
                         source=site.name,
                         source_recipe_id=recipe_id,
                         url=url,
                         fetched_at=now(),
-                        status=status,
-                        recipe=recipe,
+                        status=received.status,
+                        recipe=received.recipe,
                     )
-                    if missing:
+                    if received.missing:
                         # 사이트가 없다고 알린 레시피는 차단 안내가 아니니 바로 저장하고, 잇단 셈에 넣지 않는다
                         await _save(store, [page], result)
                     else:
                         pending.append(page)
-                    if status is PageStatus.EXTRACTED:
+                    if received.status is PageStatus.EXTRACTED:
                         # 앞에 쌓인 줄부터 limit까지만 저장한다. 남은 줄은 다음 실행에서 다시 받는다
                         room = limit - result.saved
                         await _save(store, pending[:room], result)
                         del pending[:room]
                         misses.clear()
-                    elif not missing:
+                    elif not received.missing:
                         misses.append(url)
                 if len(misses) >= MAX_CONSECUTIVE_MISSES:
                     logger.error(
@@ -165,22 +170,29 @@ async def _save(store: PageStore, pages: list[FetchedPage], result: CollectResul
                 result.not_found += 1
 
 
-async def _receive(site: Site, client: PoliteClient, url: str) -> tuple[PageStatus, dict[str, Any] | None, bool] | None:
-    """저장할 상태, 구조 정보, 사이트가 없다고 알린 레시피인지를 돌려준다. 다음에 다시 받을 실패면 None."""
+async def _receive(site: Site, client: PoliteClient, url: str) -> _Received | None:
+    """페이지를 받아 저장할 것을 돌려준다. 저장하지 않고 다음에 다시 받을 실패면 None."""
     try:
         response = await client.get(url)
-    except httpx2.HTTPError as e:
+    except REQUEST_ERRORS as e:
         logger.warning("받지 못했다: %s (%r)", url, e)
         return None
     if response.status_code == 404:
-        return PageStatus.NOT_FOUND, None, False
+        return _Received(status=PageStatus.NOT_FOUND)
     if response.status_code != 200:
         logger.warning("받지 못했다: %s (HTTP %d)", url, response.status_code)
         return None
-    if site.is_missing_page(response.text):
-        return PageStatus.NO_RECIPE, None, True
     try:
-        recipe = find_recipe(response.text)
+        html, garbled = decode_text(response)
+        if site.is_missing_page(html):
+            return _Received(status=PageStatus.NO_RECIPE, missing=True)
+        recipe = find_recipe(html)
+        if recipe is None:
+            return _Received(status=PageStatus.NO_RECIPE)
+        if garbled and "\ufffd" in json.dumps(recipe, ensure_ascii=False):
+            logger.warning("문자셋을 알 수 없어 글자가 깨진 구조 정보라 저장하지 않는다: %s", url)
+            return None
+        storable = jsonb_storable(recipe)
     except JsonLdError as e:
         logger.warning("구조 정보를 읽지 못했다: %s (%s)", url, e)
         return None
@@ -188,15 +200,7 @@ async def _receive(site: Site, client: PoliteClient, url: str) -> tuple[PageStat
         # 사이트가 준 페이지를 읽다 난 예외는 그 페이지의 실패로 센다. 모든 페이지에서 나면 잇단 실패로 멈춘다
         logger.exception("페이지를 읽다 예외가 났다: %s", url)
         return None
-    if recipe is None:
-        return PageStatus.NO_RECIPE, None, False
-    try:
-        storable = jsonb_storable(recipe)
-    except RecursionError:
-        storable = False
     if not storable:
-        logger.warning(
-            "구조 정보에 Postgres jsonb가 받지 않는 값(NUL·NaN·아주 깊은 중첩 등)이 있어 저장하지 않는다: %s", url
-        )
+        logger.warning("구조 정보에 Postgres jsonb가 받지 않는 값(NUL·NaN 등)이 있어 저장하지 않는다: %s", url)
         return None
-    return PageStatus.EXTRACTED, recipe, False
+    return _Received(status=PageStatus.EXTRACTED, recipe=recipe)

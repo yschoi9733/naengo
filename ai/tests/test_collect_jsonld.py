@@ -105,3 +105,18 @@ def test_mainEntity_안의_레시피를_찾는다():
     block = json.dumps({"@type": "WebPage", "mainEntity": recipe}, ensure_ascii=False)
 
     assert find_recipe(page_with_json_ld(block)) == recipe
+
+
+@pytest.mark.parametrize(
+    "template",
+    ["\ufeff%s", "<!--%s-->", "<!-- %s //-->", "//<![CDATA[\n%s\n//]]>", "/*<![CDATA[*/ %s /*]]>*/", "<![CDATA[%s]]>"],
+)
+def test_BOM이나_주석_CDATA로_감싼_블록도_읽는다(template):
+    recipe = {**fake_recipe(), "url": "https://img.example//a-->b"}
+
+    assert find_recipe(page_with_json_ld(template % json.dumps(recipe, ensure_ascii=False))) == recipe
+
+
+@pytest.mark.parametrize("block", ["", "  \n", "\ufeff", "<!-- -->"])
+def test_빈_블록은_읽지_못한_블록으로_세지_않는다(block):
+    assert find_recipe(page_with_json_ld(block)) is None

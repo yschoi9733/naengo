@@ -4,6 +4,10 @@ from html.parser import HTMLParser
 from typing import Any
 
 _JSON_LD_TYPE = "application/ld+json"
+# JSON을 HTML 주석이나 CDATA로 감싼 블록. 감싸는 표시 앞뒤에 // 나 /* */ 를 붙이기도 한다
+_WRAPPED = re.compile(
+    r"(?://|/\*)?\s*(?:<!--|<!\[CDATA\[)\s*(?:\*/)?(.*?)(?://|/\*)?\s*(?:-->|\]\]>)\s*(?:\*/)?", re.DOTALL
+)
 
 
 class JsonLdError(Exception):
@@ -47,7 +51,9 @@ def find_recipe(html: str) -> dict[str, Any] | None:
     parser.feed(html)
     parser.close()
     broken = 0
-    for block in parser.blocks:
+    for block in map(_unwrap, parser.blocks):
+        if not block:
+            continue
         try:
             # 문자열 안에 줄바꿈을 그대로 넣는 사이트가 있어 strict=False로 읽는다
             data = json.loads(block, strict=False)
@@ -61,6 +67,12 @@ def find_recipe(html: str) -> dict[str, Any] | None:
     if broken:
         raise JsonLdError(f"JSON으로 읽지 못한 JSON-LD 블록 {broken}개")
     return None
+
+
+def _unwrap(block: str) -> str:
+    text = block.strip().removeprefix("\ufeff").strip()
+    wrapped = _WRAPPED.fullmatch(text)
+    return wrapped.group(1).strip() if wrapped else text
 
 
 def _find_in(data: Any) -> dict[str, Any] | None:
