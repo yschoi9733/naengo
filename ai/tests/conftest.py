@@ -14,7 +14,9 @@ from testcontainers.community.postgres import PostgresContainer
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ALEMBIC_INI = REPO_ROOT / "ai" / "alembic.ini"
 # 로컬과 같은 판으로 테스트하도록 compose.yaml의 postgres 이미지를 그대로 쓴다
-POSTGRES_IMAGE: str = yaml.safe_load((REPO_ROOT / "compose.yaml").read_text())["services"]["postgres"]["image"]
+POSTGRES_IMAGE: str = yaml.safe_load((REPO_ROOT / "compose.yaml").read_text(encoding="utf-8"))["services"]["postgres"][
+    "image"
+]
 
 
 @pytest.fixture

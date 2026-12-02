@@ -100,6 +100,7 @@ class TenThousandRecipe:
             try:
                 ids = parse_recipe_ids(decode_text(response)[0])
             except Exception as e:
+                logger.exception("목록을 읽다 예외가 났다: %s", url)
                 raise ListPageError(f"{url}: 목록을 읽다 예외가 났다 ({e!r})") from e
             logger.info("목록 %d장: 레시피 %d개", page, len(ids))
             # 시작 장이 비었으면 마크업이 바뀌었거나 목록 끝을 넘긴 장이라 실패로 알린다

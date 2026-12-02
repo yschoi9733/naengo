@@ -1,5 +1,4 @@
 import asyncio
-import codecs
 import math
 import random
 import re
@@ -15,9 +14,10 @@ MAX_ROBOTS_DELAY_SECONDS = 60.0
 REQUEST_TIMEOUT_SECONDS = 20.0
 # 요청이 실패했다는 예외. InvalidURL은 HTTPError가 아니라 따로 적는다
 REQUEST_ERRORS = (httpx2.HTTPError, httpx2.InvalidURL)
-_META_CHARSET = re.compile(rb"<meta[^>]+charset\s*=\s*[\"']?\s*([\w.:-]+)", re.IGNORECASE)
 
 _ROBOTS_LINE = re.compile(r"\s*(user-?agent|allow|disallow|crawl-delay|request-rate|sitemap|host)\s*:", re.IGNORECASE)
+# "User-agent: NaengoBot/1.0"의 버전. protego는 떼고 견주지 않아, 그대로 두면 이 이름의 규칙을 놓친다
+_AGENT_VERSION = re.compile(r"^(\s*user-?agent\s*:\s*[a-z_-]+)/\S*", re.IGNORECASE | re.MULTILINE)
 
 
 class RobotsUnavailable(Exception):
@@ -47,22 +47,11 @@ def new_http_client(transport: httpx2.AsyncBaseTransport | None = None) -> httpx
 
 
 def decode_text(response: httpx2.Response) -> tuple[str, bool]:
-    """본문을 글자로 바꾼다. 둘째 값은 알맞은 문자셋으로 읽지 못해 글자가 깨졌을 수 있는지다."""
-    content = response.content
-    meta = _META_CHARSET.search(content[:2048])
-    name = meta.group(1).decode("ascii", "replace") if meta else "utf-8"
-    # meta를 아스키로 읽어 냈으니 실제로 utf-16·utf-32일 수 없다. 브라우저도 이때 UTF-8로 읽는다
-    if name.lower().startswith(("utf-16", "utf-32")):
-        name = "utf-8"
-    name = response.charset_encoding or name
-    if content.startswith(codecs.BOM_UTF8):
-        name = "utf-8-sig"
+    """본문을 UTF-8로 읽는다. 둘째 값은 UTF-8이 아닌 바이트가 있어 글자가 깨졌을 수 있는지다."""
     try:
-        # 브라우저처럼 euc-kr은 확장 완성형(cp949)으로 읽는다
-        name = "cp949" if codecs.lookup(name).name == "euc_kr" else name
-        return content.decode(name), False
-    except (LookupError, UnicodeError):
-        return content.decode("utf-8", "replace"), True
+        return response.content.decode("utf-8-sig"), False
+    except UnicodeDecodeError:
+        return response.content.decode("utf-8-sig", "replace"), True
 
 
 class PoliteClient:
@@ -107,7 +96,7 @@ class PoliteClient:
         if text.lstrip().startswith("<") or (lines and not any(_ROBOTS_LINE.match(line) for line in lines)):
             raise RobotsUnavailable(f"{url}: robots.txt가 아닌 내용이 왔다")
         # 표준 라이브러리 해석기는 와일드카드(*·$)와 소수 Crawl-delay를 읽지 못해 RFC 9309를 따르는 protego로 읽는다
-        robots = Protego.parse(text)
+        robots = Protego.parse(_AGENT_VERSION.sub(r"\1", text))
         delay = robots.crawl_delay(USER_AGENT) or 0.0
         request_rate = robots.request_rate(USER_AGENT)
         if request_rate is not None and request_rate.requests > 0:

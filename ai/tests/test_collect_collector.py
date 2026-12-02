@@ -81,7 +81,6 @@ async def test_받은_페이지를_상태별로_저장하고_사진_영상은_�
     result = await run(web, store)
 
     assert result == CollectResult(last_list_page=1, saved=3, no_recipe=1, not_found=1, reached_list_end=True)
-    assert result.ok
     pages = store.pages
     assert pages[(SITE.name, "101")].status is PageStatus.EXTRACTED
     assert pages[(SITE.name, "101")].recipe == recipe
@@ -130,7 +129,7 @@ async def test_robots_txt가_막은_레시피는_요청하지_않는다():
 
     assert recipe_url("102") not in web.urls
     assert sorted(recipe_id for _, recipe_id in store.pages) == ["101", "103"]
-    assert result.ok
+    assert result.failed == 0
 
 
 async def test_페이지_하나가_실패해도_다음으로_넘어가고_실패는_종료_코드로_알린다():
@@ -236,8 +235,9 @@ async def test_limit을_넘는_줄은_저장하지_않고_다음에_다시_받�
 
     result = await run(web, store, limit=2)
 
-    assert result == CollectResult(last_list_page=1, saved=2, not_found=1)
-    assert sorted(recipe_id for _, recipe_id in store.pages) == ["101", "102"]
+    assert result == CollectResult(last_list_page=1, saved=2)
+    assert result.ok
+    assert sorted(recipe_id for _, recipe_id in store.pages) == ["101", "104"]
     assert recipe_url("105") not in web.urls
 
 
@@ -249,7 +249,7 @@ async def test_뒤에_구조_정보를_꺼낸_페이지가_없으면_구조_정�
     result = await run(web, store)
 
     assert result == CollectResult(last_list_page=1, saved=1, reached_list_end=True)
-    assert result.ok
+    assert not result.ok
     assert "목록 끝에 닿았다" in result.summary()
     assert list(store.pages) == [(SITE.name, "101")]
 
@@ -538,41 +538,38 @@ def page_bytes(content: bytes, content_type: str = "text/html") -> httpx2.Respon
     return httpx2.Response(200, content=content, headers={"Content-Type": content_type})
 
 
-@pytest.mark.parametrize("charset", ["idna", "base64", "unknown-charset"])
-async def test_헤더의_문자셋이_이상해도_수집이_죽지_않는다(charset):
+@pytest.mark.parametrize("charset", ["idna", "base64", "unknown-charset", "euc-kr"])
+async def test_헤더의_문자셋과_상관없이_UTF_8로_읽는다(charset):
     page = page_bytes(recipe_page(fake_recipe()).encode(), f"text/html; charset={charset}")
-    web = FakeWeb(site_routes([["101", "102"]], pages={recipe_url("101"): page}))
-    store = MemoryStore()
-
-    result = await run(web, store)
-
-    assert result.ok
-    assert store.pages[(SITE.name, "101")].recipe == fake_recipe()
-
-
-@pytest.mark.parametrize(
-    ("prefix", "encoding", "content_type"),
-    [
-        ('<meta charset="euc-kr">', "euc-kr", "text/html"),
-        ('<meta http-equiv="Content-Type" content="text/html; charset=euc-kr">', "cp949", "text/html"),
-        ("", "cp949", "text/html; charset=euc-kr"),
-        ("\ufeff", "utf-8", "text/html"),
-        ('<meta charset="utf-16">', "utf-8", "text/html"),
-    ],
-    ids=["meta", "meta(확장 완성형)", "헤더", "UTF-8 BOM", "meta의 utf-16"],
-)
-async def test_밝힌_문자셋으로_읽는다(prefix, encoding, content_type):
-    recipe = fake_recipe("가짜 똠얌" if encoding != "euc-kr" else "가짜 볶음")
-    page = page_bytes((prefix + recipe_page(recipe)).encode(encoding), content_type)
     store = MemoryStore()
 
     await run(FakeWeb(site_routes([["101"]], pages={recipe_url("101"): page})), store)
 
-    assert store.pages[(SITE.name, "101")].recipe == recipe
+    assert store.pages[(SITE.name, "101")].recipe == fake_recipe()
 
 
-async def test_문자셋을_몰라_깨진_구조_정보는_저장하지_않고_실패로_센다():
-    page = page_bytes(recipe_page(fake_recipe()).encode("euc-kr"))
+async def test_UTF_8_BOM이_있어도_읽는다():
+    page = page_bytes(("\ufeff" + recipe_page(fake_recipe())).encode())
+    store = MemoryStore()
+
+    await run(FakeWeb(site_routes([["101"]], pages={recipe_url("101"): page})), store)
+
+    assert store.pages[(SITE.name, "101")].recipe == fake_recipe()
+
+
+async def test_구조_정보_밖의_깨진_바이트는_상관없다():
+    page = page_bytes(recipe_page(fake_recipe()).encode() + b"\xff")
+    store = MemoryStore()
+
+    result = await run(FakeWeb(site_routes([["101"]], pages={recipe_url("101"): page})), store)
+
+    assert result.failed == 0
+    assert store.pages[(SITE.name, "101")].recipe == fake_recipe()
+
+
+@pytest.mark.parametrize("encoding", ["euc-kr", "utf-16"])
+async def test_UTF_8이_아닌_페이지는_저장하지_않고_실패로_센다(encoding):
+    page = page_bytes(recipe_page(fake_recipe()).encode(encoding))
     store = MemoryStore()
 
     result = await run(FakeWeb(site_routes([["101", "102"]], pages={recipe_url("101"): page})), store)
@@ -614,3 +611,36 @@ async def test_도중에_취소해도_그때까지의_요약을_남긴다(caplog
         await task
     assert "새로 저장한 페이지 1개" in caplog.text
     assert "목록은 1장까지 봤다" in caplog.text
+
+
+async def test_흩어진_실패는_다시_돌려도_잇단_실패가_되지_않는다():
+    ids = [str(1000 + n) for n in range(50)]
+    bad = ids[::9][:MAX_CONSECUTIVE_MISSES]
+    pages = {recipe_url(i): html('<script type="application/ld+json">{"@type": "Recipe", </script>') for i in bad}
+    store = MemoryStore()
+
+    first = await run(FakeWeb(site_routes([ids], pages=pages)), store)
+    again = await run(FakeWeb(site_routes([ids, ["2000", "2001"]], pages=pages)), store)
+
+    assert first == CollectResult(last_list_page=1, saved=45, failed=5, reached_list_end=True)
+    assert again == CollectResult(last_list_page=2, saved=2, failed=5, reached_list_end=True)
+
+
+async def test_구조_정보를_꺼낸_줄을_먼저_저장한다():
+    web = FakeWeb(site_routes([["101", "102"]], pages={recipe_url("101"): html("", status=404)}))
+    store = MemoryStore()
+
+    result = await run(web, store, limit=1)
+
+    assert result == CollectResult(last_list_page=1, saved=1)
+    assert list(store.pages) == [(SITE.name, "102")]
+
+
+async def test_robots_txt의_이름에_버전이_붙어도_규칙을_지킨다():
+    robots = "User-agent: NaengoBot/1.0\nDisallow: /recipe/102\n\nUser-agent: *\nDisallow: /admin/\n"
+    web = FakeWeb(site_routes([["101", "102", "103"]], robots=robots))
+
+    await run(web)
+
+    assert recipe_url("102") not in web.urls
+    assert recipe_url("103") in web.urls

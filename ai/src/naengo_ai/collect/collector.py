@@ -27,7 +27,7 @@ class CollectResult(BaseModel):
     stopped_by_429: bool = False
     stopped_by_misses: bool = False
     stopped_by_list_page: bool = False
-    reached_list_end: bool = False
+    reached_list_end: bool = False  # limit을 채우기 전에 목록이 끝났다
     last_list_page: int | None = None  # 마지막으로 레시피를 꺼낸 목록 장
 
     @property
@@ -36,7 +36,7 @@ class CollectResult(BaseModel):
 
     @property
     def ok(self) -> bool:
-        return self.failed == 0 and not self.stopped
+        return self.failed == 0 and not self.stopped and not self.reached_list_end
 
     def summary(self) -> str:
         text = (
@@ -46,7 +46,7 @@ class CollectResult(BaseModel):
         if self.last_list_page is not None:
             text += f", 목록은 {self.last_list_page}장까지 봤다"
         if self.reached_list_end:
-            text += " — 목록 끝에 닿았다(저장 수가 기대보다 적으면 마지막 목록 장이 막혔는지 본다)"
+            text += " — limit을 채우기 전에 목록 끝에 닿았다(마지막 목록 장이 막혔는지 본다)"
         if self.stopped_by_429:
             text += " — 429(요청이 너무 많음)를 받아 멈췄다"
         if self.stopped_by_misses:
@@ -94,6 +94,8 @@ async def collect(
                     continue
                 seen.add(recipe_id)
                 if await store.has(site.name, recipe_id):
+                    # 저장한 레시피를 사이에 둔 실패는 잇단 실패가 아니다(흩어진 실패가 다시 돌릴 때 이어 붙지 않게)
+                    misses.clear()
                     continue
                 url = site.recipe_url(recipe_id)
                 received = None
@@ -117,15 +119,14 @@ async def collect(
                     if received.missing:
                         # 사이트가 없다고 알린 레시피는 차단 안내가 아니니 바로 저장하고, 잇단 셈에 넣지 않는다
                         await _save(store, [page], result)
-                    else:
-                        pending.append(page)
-                    if received.status is PageStatus.EXTRACTED:
-                        # 앞에 쌓인 줄부터 limit까지만 저장한다. 남은 줄은 다음 실행에서 다시 받는다
-                        room = limit - result.saved
-                        await _save(store, pending[:room], result)
+                    elif received.status is PageStatus.EXTRACTED:
+                        # 구조 정보를 꺼낸 줄을 먼저 넣고, 쌓인 줄은 limit까지만 저장한다. 남은 줄은 다음에 다시 받는다
+                        room = limit - result.saved - 1
+                        await _save(store, [page, *pending[:room]], result)
                         del pending[:room]
                         misses.clear()
-                    elif not received.missing:
+                    else:
+                        pending.append(page)
                         misses.append(url)
                 if len(misses) >= MAX_CONSECUTIVE_MISSES:
                     logger.error(
@@ -187,11 +188,11 @@ async def _receive(site: Site, client: PoliteClient, url: str) -> _Received | No
         if site.is_missing_page(html):
             return _Received(status=PageStatus.NO_RECIPE, missing=True)
         recipe = find_recipe(html)
+        if garbled and (recipe is None or "\ufffd" in json.dumps(recipe, ensure_ascii=False)):
+            logger.warning("UTF-8로 읽지 못해 글자가 깨진 페이지라 저장하지 않는다: %s", url)
+            return None
         if recipe is None:
             return _Received(status=PageStatus.NO_RECIPE)
-        if garbled and "\ufffd" in json.dumps(recipe, ensure_ascii=False):
-            logger.warning("문자셋을 알 수 없어 글자가 깨진 구조 정보라 저장하지 않는다: %s", url)
-            return None
         storable = jsonb_storable(recipe)
     except JsonLdError as e:
         logger.warning("구조 정보를 읽지 못했다: %s (%s)", url, e)
