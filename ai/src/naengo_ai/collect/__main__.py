@@ -91,7 +91,10 @@ def main(argv: list[str] | None = None) -> int:
     except DatabaseSettingsError as e:
         print(e, file=sys.stderr)
         return 1
-    return asyncio.run(run(args, settings))
+    try:
+        return asyncio.run(run(args, settings))
+    except KeyboardInterrupt:
+        return 130
 
 
 if __name__ == "__main__":

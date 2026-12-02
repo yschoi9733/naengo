@@ -21,7 +21,9 @@ class DatabaseSettingsError(RuntimeError):
 class DatabaseSettings(BaseSettings):
     # .env에는 MySQL 값(DB_PASSWORD 등)도 들어 있어서 모르는 이름은 넘긴다. 빈 값은 compose(${...:-기본값})처럼 없는
     # 것으로 본다. .env는 한국어 주석이 든 UTF-8 파일이다
-    model_config = SettingsConfigDict(extra="ignore", env_ignore_empty=True, env_file_encoding="utf-8")
+    model_config = SettingsConfigDict(
+        extra="ignore", env_ignore_empty=True, env_file_encoding="utf-8", hide_input_in_errors=True
+    )
 
     postgres_host: str = "localhost"
     postgres_port: int = 5432
@@ -45,7 +47,11 @@ def load_database_settings(env_file: Path | None = REPO_ENV_FILE) -> DatabaseSet
     try:
         return DatabaseSettings(_env_file=env_file)
     except ValidationError as e:
+        # pydantic 오류를 그대로 찍으면 .env의 다른 비밀 값까지 나와서, 항목 이름과 이유만 옮긴다
+        problems = "\n".join(
+            f"{str(error['loc'][0]).upper()}: {error['msg']}" for error in e.errors(include_input=False)
+        )
         raise DatabaseSettingsError(
             "Postgres 접속 설정을 읽지 못했다 — POSTGRES_PASSWORD 등을 환경변수나 "
-            f"레포 맨 위 .env(.env.example 참고)에 둔다\n{e}"
-        ) from e
+            f"레포 맨 위 .env(.env.example 참고)에 둔다\n{problems}"
+        ) from None

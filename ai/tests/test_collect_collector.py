@@ -1,3 +1,4 @@
+import asyncio
 import json
 from datetime import UTC, datetime
 
@@ -504,9 +505,18 @@ async def test_robots_txt에_BOM이나_CRLF가_있어도_규칙을_지킨다(bod
     assert recipe_url("200") in web.urls
 
 
-async def test_robots_txt_자리에_HTML이_오면_요청하지_않고_멈춘다():
+@pytest.mark.parametrize(
+    "body",
+    [
+        "\n<!doctype html><html><body>가짜 점검 안내</body></html>",
+        "Access denied",
+        '{"error": "blocked"}',
+        "<p>Disallow: /</p>",
+    ],
+)
+async def test_robots_txt_자리에_다른_내용이_오면_요청하지_않고_멈춘다(body):
     routes = site_routes([["101"]])
-    routes[ROBOTS_URL] = html("\n<!doctype html><html><body>가짜 점검 안내</body></html>")
+    routes[ROBOTS_URL] = html(body)
     web = FakeWeb(routes)
 
     with pytest.raises(RobotsUnavailable):
@@ -547,8 +557,9 @@ async def test_헤더의_문자셋이_이상해도_수집이_죽지_않는다(ch
         ('<meta http-equiv="Content-Type" content="text/html; charset=euc-kr">', "cp949", "text/html"),
         ("", "cp949", "text/html; charset=euc-kr"),
         ("\ufeff", "utf-8", "text/html"),
+        ('<meta charset="utf-16">', "utf-8", "text/html"),
     ],
-    ids=["meta", "meta(확장 완성형)", "헤더", "UTF-8 BOM"],
+    ids=["meta", "meta(확장 완성형)", "헤더", "UTF-8 BOM", "meta의 utf-16"],
 )
 async def test_밝힌_문자셋으로_읽는다(prefix, encoding, content_type):
     recipe = fake_recipe("가짜 똠얌" if encoding != "euc-kr" else "가짜 볶음")
@@ -576,3 +587,30 @@ async def test_주소_오류도_그_페이지만_실패로_센다():
     result = await run(web)
 
     assert result == CollectResult(last_list_page=1, saved=1, failed=1, reached_list_end=True)
+
+
+@pytest.mark.parametrize("body", ["", "# 주석뿐인 파일\n"])
+async def test_규칙이_없는_robots_txt는_막는_곳이_없는_것으로_본다(body):
+    result = await run(FakeWeb(site_routes([["101"]], robots=body)))
+
+    assert result.saved == 1
+
+
+async def test_도중에_취소해도_그때까지의_요약을_남긴다(caplog):
+    reached = asyncio.Event()
+
+    class HangingStore(MemoryStore):
+        async def has(self, source: str, source_recipe_id: str) -> bool:
+            if source_recipe_id == "102":
+                reached.set()
+                await asyncio.Event().wait()
+            return await super().has(source, source_recipe_id)
+
+    task = asyncio.create_task(run(FakeWeb(site_routes([["101", "102"]])), HangingStore()))
+    await reached.wait()
+    task.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert "새로 저장한 페이지 1개" in caplog.text
+    assert "목록은 1장까지 봤다" in caplog.text

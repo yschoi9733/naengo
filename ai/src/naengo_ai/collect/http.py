@@ -17,6 +17,8 @@ REQUEST_TIMEOUT_SECONDS = 20.0
 REQUEST_ERRORS = (httpx2.HTTPError, httpx2.InvalidURL)
 _META_CHARSET = re.compile(rb"<meta[^>]+charset\s*=\s*[\"']?\s*([\w.:-]+)", re.IGNORECASE)
 
+_ROBOTS_LINE = re.compile(r"\s*(user-?agent|allow|disallow|crawl-delay|request-rate|sitemap|host)\s*:", re.IGNORECASE)
+
 
 class RobotsUnavailable(Exception):
     """robots.txt를 받지 못했거나 따를 수 없다. 이때는 페이지를 하나도 요청하지 않는다."""
@@ -48,7 +50,11 @@ def decode_text(response: httpx2.Response) -> tuple[str, bool]:
     """본문을 글자로 바꾼다. 둘째 값은 알맞은 문자셋으로 읽지 못해 글자가 깨졌을 수 있는지다."""
     content = response.content
     meta = _META_CHARSET.search(content[:2048])
-    name = response.charset_encoding or (meta.group(1).decode("ascii", "replace") if meta else "utf-8")
+    name = meta.group(1).decode("ascii", "replace") if meta else "utf-8"
+    # meta를 아스키로 읽어 냈으니 실제로 utf-16·utf-32일 수 없다. 브라우저도 이때 UTF-8로 읽는다
+    if name.lower().startswith(("utf-16", "utf-32")):
+        name = "utf-8"
+    name = response.charset_encoding or name
     if content.startswith(codecs.BOM_UTF8):
         name = "utf-8-sig"
     try:
@@ -96,9 +102,10 @@ class PoliteClient:
             raise RobotsUnavailable(f"{url}: HTTP {response.status_code}")
         # robots.txt는 UTF-8이다(RFC 9309). BOM을 떼지 않으면 첫 묶음의 규칙을 놓친다
         text = response.content.decode("utf-8-sig", "replace")
-        # 200으로 온 차단·점검 안내 HTML은 규칙이 하나도 없는 robots.txt로 읽혀 모두 허락된다
-        if text.lstrip().startswith("<"):
-            raise RobotsUnavailable(f"{url}: robots.txt가 아니라 HTML이 왔다")
+        # 200으로 온 차단·점검 안내는 규칙이 하나도 없는 robots.txt로 읽혀 모두 허락된다
+        lines = [line for line in text.splitlines() if line.split("#")[0].strip()]
+        if text.lstrip().startswith("<") or (lines and not any(_ROBOTS_LINE.match(line) for line in lines)):
+            raise RobotsUnavailable(f"{url}: robots.txt가 아닌 내용이 왔다")
         # 표준 라이브러리 해석기는 와일드카드(*·$)와 소수 Crawl-delay를 읽지 못해 RFC 9309를 따르는 protego로 읽는다
         robots = Protego.parse(text)
         delay = robots.crawl_delay(USER_AGENT) or 0.0

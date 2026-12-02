@@ -148,7 +148,7 @@ async def collect(
     except ListPageError as e:
         logger.error("목록 페이지를 읽지 못해 멈춘다: %s", e)
         result.stopped_by_list_page = True
-    except Exception:
+    except BaseException:  # Ctrl-C(CancelledError)로 멈출 때도 몇 장까지 봤는지 남긴다
         logger.error("수집이 중간에 멈췄다. 그때까지: %s", result.summary())
         raise
     if pending:

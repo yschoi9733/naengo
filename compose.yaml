@@ -9,8 +9,9 @@ services:
     environment:
       MYSQL_DATABASE: naengo
       # 서버와 같은 맨 위 .env 값을 쓴다(서버도 비밀번호 기본값이 없어서, 여기서도 없으면 바로 멈춘다 — down 같은 다른
-      # compose 명령도 같다). MySQL은 이 값을 데이터 볼륨을 처음 만들 때만 적용하므로, 바꾼 뒤에는 docker compose down -v로
-      # 볼륨을 지우고 다시 띄운다
+      # compose 명령도 같다). MySQL은 이 값을 데이터 볼륨을 처음 만들 때만 적용하므로, 바꾼 뒤에는 이 볼륨만 지우고
+      # 다시 띄운다(docker compose rm -sf mysql 뒤 docker volume rm <프로젝트 이름>_mysql-data. down -v는 Postgres 데이터까지
+      # 지운다)
       MYSQL_USER: ${DB_USERNAME:-naengo}
       MYSQL_PASSWORD: ${DB_PASSWORD:?.env에 DB_PASSWORD가 없다 — 레포 맨 위에 .env가 없으면 .env.example을 복사한다}
       MYSQL_ROOT_PASSWORD: root
@@ -64,7 +65,8 @@ services:
     environment:
       # ai의 로컬 명령(마이그레이션·수집)과 같은 맨 위 .env 값을 쓰고, 없으면 ai와 같은 기본값(naengo)을 쓴다. 비밀번호는
       # 기본값이 없어 없으면 바로 멈춘다. Postgres도 이 값을 데이터 볼륨을 처음 만들 때만 적용하므로, 바꾼 뒤에는
-      # docker compose down -v로 볼륨을 지우고 다시 띄운다
+      # 이 볼륨만 지우고 다시 띄운다(docker compose rm -sf postgres 뒤 docker volume rm <프로젝트 이름>_postgres-data. down -v는
+      # MySQL 데이터까지 지운다)
       POSTGRES_DB: ${POSTGRES_DB:-naengo}
       POSTGRES_USER: ${POSTGRES_USER:-naengo}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?.env에 POSTGRES_PASSWORD가 없다 — .env가 없으면 .env.example을 복사하고, 있으면 .env.example의 POSTGRES_PASSWORD 줄을 옮겨 적는다}

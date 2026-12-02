@@ -1,5 +1,6 @@
 import pytest
 
+from naengo_ai.collect import __main__ as cli
 from naengo_ai.collect.__main__ import parse_args
 
 
@@ -37,3 +38,13 @@ def test_min_delay만_길게_주면_max_delay도_따라간다():
     args = parse_args(["10000recipe", "--limit", "5", "--min-delay", "3"])
 
     assert (args.min_delay, args.max_delay) == (3.0, 3.0)
+
+
+def test_Ctrl_C로_멈추면_트레이스백_없이_130으로_끝난다(monkeypatch):
+    async def interrupted(args, settings) -> int:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli, "load_database_settings", lambda: None)
+    monkeypatch.setattr(cli, "run", interrupted)
+
+    assert cli.main(["10000recipe", "--limit", "5"]) == 130

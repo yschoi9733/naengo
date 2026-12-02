@@ -1,3 +1,4 @@
+import traceback
 from pathlib import Path
 
 import pytest
@@ -73,3 +74,16 @@ def test_env_파일의_빈_값은_없는_것으로_보고_기본값을_쓴다(tm
     url = load_database_settings(path).url()
 
     assert (url.username, url.port) == ("naengo", 5432)
+
+
+def test_설정_오류에_env_파일의_다른_비밀_값이_나오지_않는다(tmp_path):
+    path = tmp_path / ".env"
+    path.write_text("DB_PASSWORD=mysql-secret\nJWT_KEY=jwt-secret\nPOSTGRES_PORT=port-secret\n")
+
+    with pytest.raises(DatabaseSettingsError) as raised:
+        load_database_settings(path)
+
+    trace = "".join(traceback.format_exception(raised.value))
+    assert "POSTGRES_PASSWORD" in str(raised.value)
+    assert "POSTGRES_PORT" in str(raised.value)
+    assert "secret" not in trace
