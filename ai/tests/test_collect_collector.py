@@ -541,7 +541,7 @@ async def test_레시피_페이지가_잇달아_실패하면_멈춘다(route):
 
     assert result == CollectResult(last_list_page=1, failed=MAX_CONSECUTIVE_FAILURES, stopped_by_failures=True)
     assert not result.ok
-    assert result.summary().endswith(f"{MAX_CONSECUTIVE_FAILURES}번 잇달아 실패해 멈췄다")
+    assert result.summary().endswith(f"{MAX_CONSECUTIVE_FAILURES}번 실패해 멈췄다")
     assert recipe_url(ids[MAX_CONSECUTIVE_FAILURES]) not in web.urls
 
 
@@ -633,3 +633,16 @@ async def test_도중에_끝나도_요약과_저장한_구조_정보_없는_주�
     assert "새로 저장한 페이지 2개" in caplog.text
     assert "목록은 1장까지 봤다" in caplog.text
     assert f"'{recipe_url('102')}'" in caplog.text
+
+
+@pytest.mark.parametrize("route", [BLOCKED, html("", status=404)], ids=["구조 정보 없음", "404"])
+async def test_구조_정보를_하나도_꺼내지_못하면_limit을_채워도_성공이_아니다(route, caplog):
+    web = FakeWeb(site_routes([["101", "102", "103"]], pages={recipe_url(i): route for i in ("101", "102")}))
+
+    blocked_only = await run(web, limit=2)
+    mixed = await run(FakeWeb(web.routes), limit=3)
+
+    assert (blocked_only.saved, blocked_only.stopped, blocked_only.ok) == (2, False, False)
+    assert mixed.ok
+    assert f"저장했다: {recipe_url('101')}" in caplog.text
+    assert f"저장했다: {recipe_url('103')}" not in caplog.text

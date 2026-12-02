@@ -14,11 +14,11 @@ from naengo_ai.collect.store import FetchedPage, PageStatus, PageStore, jsonb_st
 
 logger = logging.getLogger(__name__)
 
-# 구조 정보가 없다고 저장하는 페이지(구조 정보 없음·404·410)가 이만큼 잇달아 오면 막혔거나 사이트가 바뀐 것으로
-# 보고 멈춘다. 저장했으니 다시 돌리면 그다음 레시피부터 받는다
+# 구조 정보를 꺼낸 페이지 없이, 구조 정보가 없다고 저장하는 페이지(구조 정보 없음·404·410)가 이만큼 오면 막혔거나
+# 사이트가 바뀐 것으로 보고 멈춘다. 저장했으니 다시 돌리면 그다음 레시피부터 받는다
 MAX_CONSECUTIVE_MISSES = 5
-# 저장하지 않는 실패가 이만큼 잇달아 나면 멈춘다. 다시 돌릴 때 또 받으므로, 흩어져 있던 실패가 이어 붙어 멈추는 일이
-# 적게 넉넉히 둔다
+# 구조 정보를 꺼낸 페이지 없이, 저장하지 않는 실패가 이만큼 나면 멈춘다. 다시 돌릴 때 또 받으므로, 흩어져 있던 실패가
+# 이어 붙어 멈추는 일이 적게 넉넉히 둔다
 MAX_CONSECUTIVE_FAILURES = 20
 
 
@@ -32,7 +32,7 @@ class CollectResult(BaseModel):
     stopped_by_failures: bool = False
     stopped_by_list_page: bool = False
     reached_list_end: bool = False  # limit을 채우기 전에 목록이 끝났다
-    trailing_misses: int = 0  # 끝나기 직전에 잇달아 구조 정보가 없다고 저장한 수(5번이 되어 멈춘 경우는 빼고)
+    trailing_misses: int = 0  # 끝나기 직전에 구조 정보가 없다고 저장한 수(5번이 되어 멈춘 경우는 빼고)
     last_list_page: int | None = None  # 마지막으로 레시피를 꺼낸 목록 장
 
     @property
@@ -41,7 +41,9 @@ class CollectResult(BaseModel):
 
     @property
     def ok(self) -> bool:
-        return self.failed == 0 and not self.stopped and not self.reached_list_end
+        # 구조 정보를 하나도 꺼내지 못했으면 limit을 채웠어도 성공이 아니다(차단 안내만 받았을 수 있다)
+        extracted = self.saved - self.no_recipe - self.not_found
+        return extracted > 0 and self.failed == 0 and not self.stopped and not self.reached_list_end
 
     def summary(self) -> str:
         text = (
@@ -55,9 +57,9 @@ class CollectResult(BaseModel):
         if self.stopped_by_429:
             text += " — 429(요청이 너무 많음)를 받아 멈췄다"
         if self.stopped_by_misses:
-            text += f" — 구조 정보가 없는 페이지가 {MAX_CONSECUTIVE_MISSES}번 잇달아 와서 멈췄다"
+            text += f" — 구조 정보를 꺼낸 페이지 없이, 구조 정보가 없는 페이지가 {MAX_CONSECUTIVE_MISSES}번 와서 멈췄다"
         if self.stopped_by_failures:
-            text += f" — 레시피 페이지가 {MAX_CONSECUTIVE_FAILURES}번 잇달아 실패해 멈췄다"
+            text += f" — 구조 정보를 꺼낸 페이지 없이 {MAX_CONSECUTIVE_FAILURES}번 실패해 멈췄다"
         if self.stopped_by_list_page:
             text += " — 목록 페이지를 읽지 못해 멈췄다"
         if self.trailing_misses:
@@ -91,7 +93,7 @@ async def collect(
     await client.load_robots(site.base_url)
     result = CollectResult()
     seen: set[str] = set()
-    misses: list[str] = []  # 잇달아 구조 정보가 없다고 저장한 주소
+    misses: list[str] = []  # 구조 정보를 꺼낸 페이지 뒤로 구조 정보가 없다고 저장한 주소
     failures = 0
     try:
         async with aclosing(site.recipe_links(client, start_page)) as links:
@@ -128,8 +130,8 @@ async def collect(
                     misses.append(url)
                 if len(misses) >= MAX_CONSECUTIVE_MISSES:
                     logger.error(
-                        "구조 정보가 없는 페이지가 %d번 잇달아 와서 멈춘다: %s. 이 주소들을 열어 보고, 차단 안내면 "
-                        "시간을 두고 다시 돌린다. 차단 안내를 받은 줄은 지워야 다시 받는다(README)",
+                        "구조 정보를 꺼낸 페이지 없이, 구조 정보가 없는 페이지가 %d번 와서 멈춘다: %s. 이 주소들을 "
+                        "열어 보고, 차단 안내면 시간을 두고 다시 돌린다. 그 줄은 지워야 다시 받는다(README)",
                         len(misses),
                         _quoted(misses),
                     )
@@ -137,7 +139,7 @@ async def collect(
                     break
                 if failures >= MAX_CONSECUTIVE_FAILURES:
                     logger.error(
-                        "레시피 페이지가 %d번 잇달아 실패해 멈춘다. 막혔거나 사이트가 바뀌었는지 본다", failures
+                        "구조 정보를 꺼낸 페이지 없이 %d번 실패해 멈춘다. 막혔거나 사이트가 바뀌었는지 본다", failures
                     )
                     result.stopped_by_failures = True
                     break
@@ -173,7 +175,9 @@ def _quoted(urls: list[str]) -> str:
 
 async def _save(store: PageStore, page: FetchedPage, result: CollectResult) -> None:
     if await store.add(page):
-        logger.info("저장했다: %s (%s)", page.url, page.status)
+        # 차단 안내일 수 있는 줄은 눈에 띄게 남긴다
+        level = logging.INFO if page.status is PageStatus.EXTRACTED else logging.WARNING
+        logger.log(level, "저장했다: %s (%s)", page.url, page.status)
         result.saved += 1
         if page.status is PageStatus.NO_RECIPE:
             result.no_recipe += 1

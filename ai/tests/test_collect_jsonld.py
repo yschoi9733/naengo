@@ -100,17 +100,26 @@ def test_type에_매개변수가_붙어도_읽는다():
     assert find_recipe(page) == {"@type": "Recipe", "name": "가짜"}
 
 
-@pytest.mark.parametrize(
-    "template",
-    ["\ufeff%s", "<!--%s-->", "<!-- %s //-->", "//<![CDATA[\n%s\n//]]>", "/*<![CDATA[*/ %s /*]]>*/", "<![CDATA[%s]]>"],
-)
-def test_BOM이나_주석_CDATA로_감싼_블록도_읽는다(template):
-    recipe = {**fake_recipe(), "url": "https://img.example//a-->b"}
+def test_BOM이_붙은_블록도_읽는다():
+    recipe = fake_recipe()
 
-    assert find_recipe(page_with_json_ld(template % json.dumps(recipe, ensure_ascii=False))) == recipe
+    assert find_recipe(page_with_json_ld("\ufeff" + json.dumps(recipe, ensure_ascii=False))) == recipe
 
 
-@pytest.mark.parametrize("block", ["", "  \n", "\ufeff", "<!-- -->"])
+@pytest.mark.parametrize("template", ["<!--%s-->", "//<![CDATA[\n%s\n//]]>", "<!--" + " " * 50_000 + "%s"])
+def test_주석이나_CDATA로_감싼_블록은_읽지_못한_것으로_센다(template):
+    with pytest.raises(JsonLdError):
+        find_recipe(page_with_json_ld(template % json.dumps(fake_recipe(), ensure_ascii=False)))
+
+
+def test_레시피가_든_블록이_깨졌으면_다른_블록의_레시피로_대신하지_않는다():
+    broken = '{"@type": "Recipe", "name": "본문",}'
+
+    with pytest.raises(JsonLdError):
+        find_recipe(page_with_json_ld(broken, json.dumps(fake_recipe("관련"), ensure_ascii=False)))
+
+
+@pytest.mark.parametrize("block", ["", "  \n", "\ufeff"])
 def test_빈_블록은_읽지_못한_블록으로_세지_않는다(block):
     assert find_recipe(page_with_json_ld(block)) is None
 

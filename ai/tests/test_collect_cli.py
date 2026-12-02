@@ -1,7 +1,10 @@
+import argparse
+
 import pytest
 
 from naengo_ai.collect import __main__ as cli
 from naengo_ai.collect.__main__ import parse_args
+from naengo_ai.db import DatabaseSettings
 
 
 def test_기본값():
@@ -41,7 +44,7 @@ def test_min_delay만_길게_주면_max_delay도_따라간다():
 
 
 def test_Ctrl_C로_멈추면_트레이스백_없이_130으로_끝난다(monkeypatch):
-    async def interrupted(args, settings) -> int:
+    async def interrupted(args: argparse.Namespace, settings: DatabaseSettings | None) -> int:
         raise KeyboardInterrupt
 
     monkeypatch.setattr(cli, "load_database_settings", lambda: None)
