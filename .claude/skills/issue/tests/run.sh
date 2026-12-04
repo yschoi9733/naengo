@@ -2095,7 +2095,7 @@ BODY_AT=$(LC_ALL=C grep -n '^- \*\*본문 파일은 ' "$SKILL_DIR/SKILL.md" | he
 if [ -n "$PR_AT" ] && [ -n "$BODY_AT" ] && [ "$PR_AT" -lt "$BODY_AT" ]; then ok; else bad "문서: 5단계는 PR 이 있는지 본 뒤에 본문 파일을 만든다" "PR 확인 ${PR_AT}줄, 본문 파일 ${BODY_AT}줄"; fi
 
 # PR 에는 리뷰를 마친 코드만 올린다 — 게이트 뒤 반영한 P3 는 push 전에 한 라운드 더 보고, 6단계 재리뷰는 로컬 변경을
-# 리뷰한 뒤 게이트가 닫히면 한 번 push 한다. 옛 순서(반영 커밋을 먼저 push 하고 PR 번호를 겨냥해 리뷰, 게이트 뒤 P3 는
+# 리뷰하고, 라운드마다가 아니라 게이트가 닫힌 뒤에 push 한다. 옛 순서(반영 커밋을 먼저 push 하고 PR 번호를 겨냥해 리뷰, 게이트 뒤 P3 는
 # 리뷰 없이 push)가 돌아오면 리뷰 전의 코드가 PR 에 실린다.
 for want in '**PR 에는 리뷰를 마친 코드만 올린다**' 'push 하는 코드는 마지막 라운드가 본 코드와 같아야 한다' '반영 커밋을 **push 하지 않은 채**' '**`/code-review high origin/main...HEAD`** 로 로컬 변경을 리뷰하고' '첫 라운드 전에 `git fetch origin "refs/heads/main"` 으로' '**상한·안전장치로 멈추면** push 하지 않고' '**물은 뒤 답대로 원격 커밋을 합쳤으면**' '게이트 뒤 P3 를 반영하면 한 라운드' '상한에 닿은 라운드에서 게이트가'; do
   if LC_ALL=C grep -Fq -- "$want" "$SKILL_DIR/SKILL.md"; then ok; else bad "문서: 리뷰를 마친 코드만 push 한다" "$want"; fi
