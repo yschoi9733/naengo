@@ -78,10 +78,17 @@ def test_파이썬이_읽지_못하는_JSON도_읽지_못한_블록으로_센다
         find_recipe(page_with_json_ld(block))
 
 
-def test_script가_닫히지_않고_페이지가_끝나도_읽는다():
-    page = '<html><head><script type="application/ld+json">{"@type": "Recipe", "name": "가짜"}'
-
-    assert find_recipe(page) == {"@type": "Recipe", "name": "가짜"}
+@pytest.mark.parametrize(
+    "page",
+    [
+        '<html><head><script type="application/ld+json">{"@type": "Recipe", "name": "가짜"}',
+        '<script type="application/ld+json"/>{"@type": "Recipe", "name": "가짜"}',
+    ],
+    ids=["여는 태그", "스스로 닫은 태그"],
+)
+def test_script가_닫히지_않고_페이지가_끝나면_읽지_못한_것으로_본다(page):
+    with pytest.raises(JsonLdError):
+        find_recipe(page)
 
 
 def test_type에_매개변수가_붙어도_읽는다():

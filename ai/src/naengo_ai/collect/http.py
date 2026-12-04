@@ -9,12 +9,21 @@ from protego import Protego
 
 USER_AGENT = "NaengoBot"
 MIN_DELAY_SECONDS = 1.0
+DEFAULT_MAX_DELAY_SECONDS = 2.0  # 최소 간격이 이보다 길면 최소 간격을 쓴다
 # robots.txt가 이보다 긴 간격을 요구하면 따를 수 없는 것으로 보고 수집하지 않는다(몇백 개도 며칠 걸린다)
 MAX_ROBOTS_DELAY_SECONDS = 60.0
 REQUEST_TIMEOUT_SECONDS = 20.0  # 연결·읽기 한 번마다
 TOTAL_TIMEOUT_SECONDS = 60.0  # 요청 하나 전체. 조금씩 흘려보내는 응답은 위 제한에 걸리지 않는다
+# 압축을 푼 본문의 상한. 만개의레시피는 레시피 페이지가 300KB쯤, 목록 장이 150KB쯤이다
+MAX_BODY_BYTES = 10 * 1024 * 1024
+
+
+class BodyTooLarge(Exception):
+    """응답 본문이 MAX_BODY_BYTES를 넘는다."""
+
+
 # 요청이 실패했다는 예외. InvalidURL과 전체 시간 초과(TimeoutError)는 HTTPError가 아니라 따로 적는다
-REQUEST_ERRORS = (httpx2.HTTPError, httpx2.InvalidURL, TimeoutError)
+REQUEST_ERRORS = (httpx2.HTTPError, httpx2.InvalidURL, TimeoutError, BodyTooLarge)
 
 # 아는 모양의 robots.txt 줄(주석과 앞뒤 공백을 뗀 것). 해석기(protego)는 모르는 줄과 값을 조용히 버려서, 막힌 주소를
 # 요청하거나 간격을 어길 수 있다. 여기에 맞지 않는 줄이 하나라도 있으면 수집하지 않는다
@@ -34,8 +43,8 @@ class RobotsUnavailable(Exception):
     """robots.txt를 받지 못했거나 따를 수 없다. 이때는 페이지를 하나도 요청하지 않는다."""
 
 
-class TooManyRequests(Exception):
-    """사이트가 429를 돌려줬다. 더 보내지 않고 멈춘다."""
+class ServerBusy(Exception):
+    """사이트가 429(요청이 너무 많음)나 503(일시적으로 처리 불가)을 돌려줬다. 더 보내지 않고 멈춘다."""
 
 
 class Disallowed(Exception):
@@ -105,10 +114,12 @@ class PoliteClient:
         http: httpx2.AsyncClient,
         *,
         min_delay: float = MIN_DELAY_SECONDS,
-        max_delay: float = 2.0,
+        max_delay: float | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         uniform: Callable[[float, float], float] = random.uniform,
     ) -> None:
+        if max_delay is None:
+            max_delay = max(DEFAULT_MAX_DELAY_SECONDS, min_delay)
         if not valid_delay(min_delay) or not valid_delay(max_delay):
             raise ValueError(f"요청 사이 간격은 {MIN_DELAY_SECONDS:g}초 이상의 유한한 값이다: {min_delay}, {max_delay}")
         if max_delay < min_delay:
@@ -160,8 +171,8 @@ class PoliteClient:
         if not self.allowed(url):
             raise Disallowed(url)
         response = await self._send(url)
-        if response.status_code == 429:
-            raise TooManyRequests(url)
+        if response.status_code in (429, 503):
+            raise ServerBusy(f"{url} (HTTP {response.status_code})")
         return response
 
     async def _send(self, url: str) -> httpx2.Response:
@@ -170,4 +181,19 @@ class PoliteClient:
                 await self._sleep(self._uniform(self._min_delay, self._max_delay))
             self._requested = True
             async with asyncio.timeout(TOTAL_TIMEOUT_SECONDS):
-                return await self._http.get(url)
+                return await self._get_limited(url)
+
+    async def _get_limited(self, url: str) -> httpx2.Response:
+        async with self._http.stream("GET", url) as response:
+            body = bytearray()
+            async for chunk in response.aiter_bytes():
+                body += chunk
+                if len(body) > MAX_BODY_BYTES:
+                    raise BodyTooLarge(f"{url}: 본문이 {MAX_BODY_BYTES:,}바이트를 넘는다")
+        # 받은 본문은 압축을 푼 것이라, 다시 풀지 않게 압축·길이 머리글을 빼고 응답을 새로 만든다
+        headers = [
+            (name, value)
+            for name, value in response.headers.multi_items()
+            if name.lower() not in ("content-encoding", "content-length", "transfer-encoding")
+        ]
+        return httpx2.Response(response.status_code, headers=headers, content=bytes(body), request=response.request)

@@ -13,15 +13,17 @@ from testcontainers.community.postgres import PostgresContainer
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ALEMBIC_INI = REPO_ROOT / "ai" / "alembic.ini"
-# 로컬과 같은 판으로 테스트하도록 compose.yaml의 postgres 이미지를 그대로 쓴다
-POSTGRES_IMAGE: str = yaml.safe_load((REPO_ROOT / "compose.yaml").read_text(encoding="utf-8"))["services"]["postgres"][
-    "image"
-]
 
 
 @pytest.fixture
 def anyio_backend() -> str:
     return "asyncio"
+
+
+def postgres_image() -> str:
+    """로컬과 같은 판으로 테스트하도록 compose.yaml의 postgres 이미지를 그대로 쓴다."""
+    compose = yaml.safe_load((REPO_ROOT / "compose.yaml").read_text(encoding="utf-8"))
+    return compose["services"]["postgres"]["image"]
 
 
 def alembic_config(url: URL) -> Config:
@@ -42,7 +44,7 @@ def postgres_url() -> Iterator[URL]:
             client.close()
     except DockerException as e:
         pytest.skip(f"Docker가 없어 DB 테스트를 건너뛴다: {e}")
-    with PostgresContainer(POSTGRES_IMAGE, username="naengo", password="naengo", dbname="naengo") as container:
+    with PostgresContainer(postgres_image(), username="naengo", password="naengo", dbname="naengo") as container:
         url = URL.create(
             "postgresql+asyncpg",
             username="naengo",

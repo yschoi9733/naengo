@@ -14,6 +14,7 @@ class _JsonLdBlocks(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
         self.blocks: list[str] = []
+        self.unclosed = False
         self._current: list[str] | None = None
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
@@ -42,10 +43,9 @@ class _JsonLdBlocks(HTMLParser):
 
     def close(self) -> None:
         super().close()
-        # </script> 없이 페이지가 끝나도 그때까지 받은 내용을 블록으로 본다
-        if self._current is not None:
-            self.blocks.append("".join(self._current))
-            self._current = None
+        # </script> 없이 페이지가 끝나면 남은 내용을 Python 판에 따라 넘기기도 하고 버리기도 해서(3.13.14는 넘기고
+        # 3.9.6은 버린다), 내용을 쓰지 않고 읽지 못한 블록으로 본다
+        self.unclosed = self._current is not None
 
 
 def find_recipe(html: str) -> dict[str, Any] | None:
@@ -53,6 +53,8 @@ def find_recipe(html: str) -> dict[str, Any] | None:
     parser = _JsonLdBlocks()
     parser.feed(html)
     parser.close()
+    if parser.unclosed:
+        raise JsonLdError("JSON-LD 블록이 </script> 없이 끝났다")
     found: dict[str, Any] | None = None
     for block in (text.strip().removeprefix("\ufeff").strip() for text in parser.blocks):
         if not block:

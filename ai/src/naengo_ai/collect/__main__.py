@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from naengo_ai.collect.collector import collect
 from naengo_ai.collect.http import (
+    DEFAULT_MAX_DELAY_SECONDS,
     MIN_DELAY_SECONDS,
     PoliteClient,
     RobotsUnavailable,
@@ -52,7 +53,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--max-delay", type=_delay, help="요청 사이 최대 간격(초, 기본 2와 --min-delay 가운데 큰 값)")
     args = parser.parse_args(argv)
     if args.max_delay is None:
-        args.max_delay = max(2.0, args.min_delay)
+        args.max_delay = max(DEFAULT_MAX_DELAY_SECONDS, args.min_delay)
     if args.max_delay < args.min_delay:
         parser.error("--max-delay가 --min-delay보다 짧다")
     return args

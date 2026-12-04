@@ -7,7 +7,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from naengo_ai.collect.http import REQUEST_ERRORS, PoliteClient, TooManyRequests, decode_text
+from naengo_ai.collect.http import REQUEST_ERRORS, PoliteClient, ServerBusy, decode_text
 from naengo_ai.collect.jsonld import JsonLdError, find_recipe
 from naengo_ai.collect.sites import ListPageError, Site
 from naengo_ai.collect.store import FetchedPage, PageStatus, PageStore, jsonb_storable
@@ -16,10 +16,10 @@ logger = logging.getLogger(__name__)
 
 # 구조 정보를 꺼낸 페이지 없이, 구조 정보가 없다고 저장하는 페이지(구조 정보 없음·404·410)가 이만큼 오면 막혔거나
 # 사이트가 바뀐 것으로 보고 멈춘다. 저장했으니 다시 돌리면 그다음 레시피부터 받는다
-MAX_CONSECUTIVE_MISSES = 5
+MAX_MISSES_SINCE_EXTRACTED = 5
 # 구조 정보를 꺼낸 페이지 없이, 저장하지 않는 실패가 이만큼 나면 멈춘다. 다시 돌릴 때 또 받으므로, 흩어져 있던 실패가
 # 이어 붙어 멈추는 일이 적게 넉넉히 둔다
-MAX_CONSECUTIVE_FAILURES = 20
+MAX_FAILURES_SINCE_EXTRACTED = 20
 
 
 class CollectResult(BaseModel):
@@ -27,7 +27,7 @@ class CollectResult(BaseModel):
     no_recipe: int = 0
     not_found: int = 0
     failed: int = 0  # 받지 못했거나 구조 정보를 읽지 못한 레시피 페이지 수
-    stopped_by_429: bool = False
+    stopped_by_busy: bool = False
     stopped_by_misses: bool = False
     stopped_by_failures: bool = False
     stopped_by_list_page: bool = False
@@ -37,7 +37,7 @@ class CollectResult(BaseModel):
 
     @property
     def stopped(self) -> bool:
-        return self.stopped_by_429 or self.stopped_by_misses or self.stopped_by_failures or self.stopped_by_list_page
+        return self.stopped_by_busy or self.stopped_by_misses or self.stopped_by_failures or self.stopped_by_list_page
 
     @property
     def ok(self) -> bool:
@@ -54,12 +54,14 @@ class CollectResult(BaseModel):
             text += f", 목록은 {self.last_list_page}장까지 봤다"
         if self.reached_list_end:
             text += " — limit을 채우기 전에 목록 끝에 닿았다(마지막 목록 장이 막혔는지 본다)"
-        if self.stopped_by_429:
-            text += " — 429(요청이 너무 많음)를 받아 멈췄다"
+        if self.stopped_by_busy:
+            text += " — 사이트가 429(요청이 너무 많음)나 503(일시적으로 처리 불가)을 돌려줘 멈췄다"
         if self.stopped_by_misses:
-            text += f" — 구조 정보를 꺼낸 페이지 없이, 구조 정보가 없는 페이지가 {MAX_CONSECUTIVE_MISSES}번 와서 멈췄다"
+            text += (
+                f" — 구조 정보를 꺼낸 페이지 없이, 구조 정보가 없는 페이지가 {MAX_MISSES_SINCE_EXTRACTED}번 와서 멈췄다"
+            )
         if self.stopped_by_failures:
-            text += f" — 구조 정보를 꺼낸 페이지 없이 {MAX_CONSECUTIVE_FAILURES}번 실패해 멈췄다"
+            text += f" — 구조 정보를 꺼낸 페이지 없이 {MAX_FAILURES_SINCE_EXTRACTED}번 실패해 멈췄다"
         if self.stopped_by_list_page:
             text += " — 목록 페이지를 읽지 못해 멈췄다"
         if self.trailing_misses:
@@ -128,7 +130,7 @@ async def collect(
                     failures += 1
                 else:
                     misses.append(url)
-                if len(misses) >= MAX_CONSECUTIVE_MISSES:
+                if len(misses) >= MAX_MISSES_SINCE_EXTRACTED:
                     logger.error(
                         "구조 정보를 꺼낸 페이지 없이, 구조 정보가 없는 페이지가 %d번 와서 멈춘다: %s. 이 주소들을 "
                         "열어 보고, 차단 안내면 시간을 두고 다시 돌린다. 그 줄은 지워야 다시 받는다(README)",
@@ -137,7 +139,7 @@ async def collect(
                     )
                     result.stopped_by_misses = True
                     break
-                if failures >= MAX_CONSECUTIVE_FAILURES:
+                if failures >= MAX_FAILURES_SINCE_EXTRACTED:
                     logger.error(
                         "구조 정보를 꺼낸 페이지 없이 %d번 실패해 멈춘다. 막혔거나 사이트가 바뀌었는지 본다", failures
                     )
@@ -147,9 +149,9 @@ async def collect(
                     break
             else:
                 result.reached_list_end = True
-    except TooManyRequests as e:
-        logger.error("429(요청이 너무 많음)를 받아 멈춘다: %s", e)
-        result.stopped_by_429 = True
+    except ServerBusy as e:
+        logger.error("사이트가 429(요청이 너무 많음)나 503(일시적으로 처리 불가)을 돌려줘 멈춘다: %s", e)
+        result.stopped_by_busy = True
     except ListPageError as e:
         logger.error("목록 페이지를 읽지 못해 멈춘다: %s", e)
         result.stopped_by_list_page = True
