@@ -2100,7 +2100,7 @@ if [ -n "$PR_AT" ] && [ -n "$BODY_AT" ] && [ "$PR_AT" -lt "$BODY_AT" ]; then ok;
 for want in '**PR 에는 리뷰를 마친 코드만 올린다**' 'push 하는 코드는 마지막 라운드가 본 코드와 같아야 한다' '반영 커밋을 **push 하지 않은 채**' '**`/code-review high origin/main...HEAD`** 로 로컬 변경을 리뷰하고' '`git fetch origin "refs/heads/main"` 으로' '**상한·안전장치로 멈추면** push 하지 않고'; do
   if LC_ALL=C grep -Fq -- "$want" "$SKILL_DIR/SKILL.md"; then ok; else bad "문서: 리뷰를 마친 코드만 push 한다" "$want"; fi
 done
-OUT=$(LC_ALL=C grep -nE '반영 커밋을 \*\*push한 뒤\*\*|gh pr diff <번호> --name-only|push 하지 않음\(<커밋>\)|돌리지 않아도 되고, 대신 이렇게 보이게 한다|라운드마다 push 하므로' "$SKILL_DIR/SKILL.md")
+OUT=$(LC_ALL=C grep -nE '반영 커밋을 \*\*push한 뒤\*\*|name-only` 로 받은 목록과 한다는 것뿐이다|push 하지 않음\(<커밋>\)|돌리지 않아도 되고, 대신 이렇게 보이게 한다|라운드마다 push 하므로' "$SKILL_DIR/SKILL.md")
 if [ -z "$OUT" ]; then ok; else bad "문서: 리뷰 전에 push 하던 옛 순서가 남지 않았다" "$OUT"; fi
 
 # 셈 기록 — 셈은 이슈 워크트리의 scratchpad/ 파일 한 줄에 두고 round-count.sh 로 읽는다. 쓰는 명령은 문서에
