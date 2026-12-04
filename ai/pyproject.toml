@@ -7,8 +7,13 @@ authors = [
 ]
 requires-python = ">=3.13"
 dependencies = [
+    "alembic>=1.20.1",
+    "asyncpg>=0.32.0",
     "fastapi>=0.165.0",
+    "httpx2>=2.17.0",
+    "protego>=0.7.0",
     "pydantic-settings>=2.16.3",
+    "sqlalchemy[asyncio]>=2.1.9",
     "uvicorn[standard]>=0.54.0",
 ]
 
@@ -18,9 +23,11 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
-    "httpx2>=2.16.2",
+    "docker>=7.2.0",
     "pytest>=9.2.0",
+    "pyyaml>=6.0.4",
     "ruff>=0.17.6",
+    "testcontainers>=4.15.0",
 ]
 
 [tool.ruff]
@@ -29,6 +36,10 @@ line-length = 120
 [tool.ruff.lint]
 # E·F(기본) + import 정렬(I) + 흔한 버그(B) + 새 문법(UP) + async 안의 막는 호출(ASYNC)
 select = ["E", "F", "I", "B", "UP", "ASYNC"]
+
+[tool.ruff.lint.per-file-ignores]
+# 마이그레이션 틀(migrations/script.py.mako)이 sa·op를 늘 불러와서, 빈 마이그레이션도 린트를 통과하게 한다
+"migrations/versions/*" = ["F401"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

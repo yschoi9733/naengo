@@ -66,7 +66,7 @@ jobs:
 
       - run: cp .env.example .env
 
-      - name: 이미지를 빌드하고 세 서비스가 healthy로 뜨는지
+      - name: 이미지를 빌드하고 네 서비스(mysql·backend·ai·postgres)가 healthy로 뜨는지
         run: docker compose up -d --build --wait --wait-timeout 300
 
       # ai의 healthcheck는 컨테이너 안에서 자기 자신을 부르는 것이라, 다른 컨테이너가 ai라는 이름으로 닿는지는 따로 본다
@@ -98,7 +98,7 @@ jobs:
             [ "$uid" != 0 ]
           done
 
-      # .env를 만들기 전 단계에서 실패해도 이 단계가 DB_PASSWORD 오류로 함께 실패하지 않게 .env.example을 준다
+      # .env를 만들기 전 단계에서 실패해도 이 단계가 비밀번호(DB_PASSWORD·POSTGRES_PASSWORD) 오류로 함께 실패하지 않게 .env.example을 준다
       - name: 실패하면 컨테이너 로그 보기
         if: failure()
         run: docker compose --env-file .env.example logs --no-color
