@@ -33,6 +33,8 @@ services:
       DB_URL: jdbc:mysql://mysql:3306/naengo
       DB_USERNAME: ${DB_USERNAME:-naengo}
       DB_PASSWORD: ${DB_PASSWORD:?.env에 DB_PASSWORD가 없다 — 레포 맨 위에 .env가 없으면 .env.example을 복사한다}
+      # 내부 토큰도 서버에 기본값이 없다. .env를 예전에 만들었다면 .env.example에 새로 생긴 줄을 옮겨 적는다
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?.env에 INTERNAL_API_TOKEN이 없다 — .env.example에서 그 줄을 .env에 옮겨 적는다}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
