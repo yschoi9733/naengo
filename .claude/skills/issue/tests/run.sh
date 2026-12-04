@@ -2094,6 +2094,15 @@ PR_AT=$(LC_ALL=C grep -n '이 브랜치의 PR이 이미 있는지 본다' "$SKIL
 BODY_AT=$(LC_ALL=C grep -n '^- \*\*본문 파일은 ' "$SKILL_DIR/SKILL.md" | head -n 1 | cut -d: -f1)
 if [ -n "$PR_AT" ] && [ -n "$BODY_AT" ] && [ "$PR_AT" -lt "$BODY_AT" ]; then ok; else bad "문서: 5단계는 PR 이 있는지 본 뒤에 본문 파일을 만든다" "PR 확인 ${PR_AT}줄, 본문 파일 ${BODY_AT}줄"; fi
 
+# PR 에는 리뷰를 마친 코드만 올린다 — 게이트 뒤 반영한 P3 는 push 전에 한 라운드 더 보고, 6단계 재리뷰는 로컬 변경을
+# 리뷰한 뒤 게이트가 닫히면 한 번 push 한다. 옛 순서(반영 커밋을 먼저 push 하고 PR 번호를 겨냥해 리뷰, 게이트 뒤 P3 는
+# 리뷰 없이 push)가 돌아오면 리뷰 전의 코드가 PR 에 실린다.
+for want in '**PR 에는 리뷰를 마친 코드만 올린다**' 'push 하는 코드는 마지막 라운드가 본 코드와 같아야 한다' '반영 커밋을 **push 하지 않은 채**' '**`/code-review high origin/main...HEAD`** 로 로컬 변경을 리뷰하고' '`git fetch origin "refs/heads/main"` 으로' '**상한·안전장치로 멈추면** push 하지 않고'; do
+  if LC_ALL=C grep -Fq -- "$want" "$SKILL_DIR/SKILL.md"; then ok; else bad "문서: 리뷰를 마친 코드만 push 한다" "$want"; fi
+done
+OUT=$(LC_ALL=C grep -nE '반영 커밋을 \*\*push한 뒤\*\*|gh pr diff <번호> --name-only|push 하지 않음\(<커밋>\)|돌리지 않아도 되고, 대신 이렇게 보이게 한다|라운드마다 push 하므로' "$SKILL_DIR/SKILL.md")
+if [ -z "$OUT" ]; then ok; else bad "문서: 리뷰 전에 push 하던 옛 순서가 남지 않았다" "$OUT"; fi
+
 # 셈 기록 — 셈은 이슈 워크트리의 scratchpad/ 파일 한 줄에 두고 round-count.sh 로 읽는다. 쓰는 명령은 문서에
 # 있고(스크립트는 판정만 한다), 그 파일 이름은 스크립트가 읽는 이름·ignored-check.sh 가 지워도 되는 것으로 치는 이름과
 # 같아야 한다 — 하나만 바뀌면 셈을 못 잇거나 머지 정리가 매번 멈춘다. 쓰기는 git config 가 아니다 — 격리 세션의 명령
