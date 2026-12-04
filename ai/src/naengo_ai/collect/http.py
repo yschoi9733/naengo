@@ -86,8 +86,8 @@ def _check_robots(url: str, text: str) -> None:
             raise RobotsUnavailable(f"{url}: 모르는 줄이 있다: {line[:80]!r}")
         if match["agent"]:
             agent = match["agent"].lower()
-            # protego는 우리 이름의 일부만 적힌 묶음도 우리 것으로 본다
-            if agent != USER_AGENT.lower() and agent in USER_AGENT.lower():
+            # protego는 우리 이름의 앞부분만 적힌 묶음(Naengo 등)도 우리 것으로 본다. 중간·끝 부분(Bot 등)은 보지 않는다
+            if agent != USER_AGENT.lower() and USER_AGENT.lower().startswith(agent):
                 raise RobotsUnavailable(f"{url}: 우리에게 적용할지 알 수 없는 이름이다: {line[:80]!r}")
             if agent in agents:
                 raise RobotsUnavailable(f"{url}: 같은 이름이 두 번 나온다: {line[:80]!r}")

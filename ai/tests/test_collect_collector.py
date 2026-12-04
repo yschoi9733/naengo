@@ -162,6 +162,17 @@ async def test_압축해_보낸_본문은_한_번만_풀어_읽는다():
     assert store.pages[(SITE.name, "101")].recipe == recipe
 
 
+@pytest.mark.parametrize("name", ["Bot", "engoBot"])
+async def test_우리_이름의_중간이나_끝만_적힌_묶음은_따르지_않는다(name):
+    robots = ROBOTS + f"\nUser-agent: {name}\nDisallow: /\n"
+    store = MemoryStore()
+
+    result = await run(FakeWeb(site_routes([["101"]], robots=robots)), store)
+
+    assert result.saved == 1
+    assert list(store.pages) == [(SITE.name, "101")]
+
+
 async def test_robots_txt가_막은_레시피는_요청하지_않는다():
     robots = ROBOTS + "\nUser-agent: NaengoBot\nDisallow: /recipe/102\n"
     web = FakeWeb(site_routes([["101", "102", "103"]], robots=robots))
