@@ -308,7 +308,7 @@ gh pr list --head "<브랜치>" --state all --limit 100 --json number,state,base
      브랜치에 머지되고 그 커밋이 PR에 들어간다.
    - `origin/<브랜치>` 면(이전 실행이 5단계 `push -u` 까지 갔다 중단된 경우)
      4단계에서 `/code-review` 가 범위 지정을 놓치고 기본 갈래로 떨어졌을 때, 그 리뷰가
-     옛 Phase 0 지시문을 써서(SKILL.md 4단계 "범위를 안 주면") `@{upstream}...HEAD` 로 풀리면
+     옛 Phase 0 지시문을 써서(SKILL.md 4단계 "**범위**를 안 주면") `@{upstream}...HEAD` 로 풀리면
      **빈 diff**가 되어(방금 4번에서 ff로 따라잡았으므로) 리뷰가 아무것도 안 보고
      P1·P2 0건으로 게이트를 통과한다. 5단계가 다시 `push -u` 로 걸어 주므로 여기서
      떼도 잃는 게 없다.

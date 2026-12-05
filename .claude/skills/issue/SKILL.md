@@ -512,9 +512,10 @@ bash "<스킬 디렉터리>/scripts/branch-issue.sh" "<스킬 레포 루트>" <�
     미리 알 수 없다. 두 지시문 모두, 커밋하지 않은 변경이 있거나 범위 diff 가 비었으면 `git diff HEAD` 도 범위에
     넣으라고 한다. 아래 두 갈래는 이 워크플로처럼 다 커밋한 뒤 리뷰하는 경우이고, 그때 `git diff HEAD` 는 비어 있다.
     - 옛 지시문은 `git diff @{upstream}...HEAD` 를 쓰라고 하고, upstream이 없으면 `main...HEAD` 나
-      `HEAD~1` 로 물러서라고 한다. 5단계 `push -u` 로 upstream이 걸린 뒤에 그대로 풀리면 리뷰는 아직 안
-      올린 커밋만 보고(6단계 재리뷰라면 반영 커밋만), 다 올린 뒤라면 **빈 diff** 를 본다. 이어받은 브랜치는
-      `references/worktree.md` 이어받기 5번이 이 빈 diff 때문에 upstream 을 떼 두지만, 6단계 재리뷰는 떼지 않는다.
+      `HEAD~1` 로 물러서라고 한다. 4단계 루프에는 upstream 이 없어(아래 "upstream을 설정하거나 되돌리는
+      절차는 없다") 이 물러서는 갈래로 간다. upstream 이 걸린 채 리뷰하는 것은 5단계 `push -u` 뒤의 6단계
+      재리뷰이고, 그때 그대로 풀리면 리뷰는 아직 안 올린 반영 커밋만 본다. 다 올린 뒤라면 **빈 diff** 를
+      본다 — 이어받은 브랜치는 이 때문에 `references/worktree.md` 이어받기 5번이 upstream 을 떼 둔다.
       격리 세션에서는 인용 없는 `@{upstream}` 이 명령 가드에 막혀 어느 갈래로 풀리는지조차 알 수 없다.
     - 새 지시문대로면 리뷰는 `git diff origin/HEAD...HEAD` 부터 친다. 이 레포처럼 `origin/HEAD` 가
       `origin/main` 을 가리키면 브랜치 전체를 보지만, 그 명령이 실패하거나(`origin/HEAD` 가 없는
@@ -917,10 +918,10 @@ bash "<스킬 디렉터리>/scripts/branch-issue.sh" "<스킬 레포 루트>" <�
     사이에 PR 이 새로 열릴 수 있다. `main` 이 아닌 base 의 PR 이 있으면 `origin/main...HEAD` 가 그 PR 과 다른 범위라,
     리뷰를 돌리거나 push 하지 않고 그 번호·base 를 보여 주고 묻는다. 이 PR 이 그 목록에 없으면(닫혔으면) 멈추고 보고한다.
     **범위 없는 `/code-review high` 는 여기서도 안 된다** — 범위를 빼면 리뷰가 기준선을 스스로 고르고, 어느 Phase 0
-    지시문이 쓰일지 미리 알 수 없다(4단계). 옛 지시문이 쓰이고 기준선이 `@{upstream}...HEAD` 로 풀리면(5단계의
-    `push -u` 가 걸어 둔 upstream 이 있을 때), push 전에는 아직 안 올린 반영 커밋만, push 뒤에는 **빈 diff** 를 본다. push 전이든 뒤든
-    브랜치의 나머지를 안 보고 P1·P2 0건으로 통과할 수 있다. 재부착해 upstream 이 없는 브랜치라면 4단계의
-    `main...HEAD`·`HEAD~1` 갈래로 떨어진다.
+    지시문이 쓰일지 미리 알 수 없다(4단계). 옛 지시문이 쓰이고 기준선이 `@{upstream}...HEAD` 로 풀리면(upstream 은
+    5단계의 `push -u` 가 걸고, 위 `git worktree add` 재부착도 붙인다), push 전에는 아직 안 올린 반영 커밋만, push 뒤에는
+    **빈 diff** 를 본다. push 전이든 뒤든 브랜치의 나머지를 안 보고 P1·P2 0건으로 통과할 수 있다. 위 `git fetch` 로
+    재부착해 upstream 이 없는 브랜치라면 옛 지시문은 4단계의 `main...HEAD`·`HEAD~1` 갈래로 떨어진다.
   - **사람이 재리뷰를 돌리지 말라고 했으면** 고친 파일의 기본 게이트(3단계)만 돌려 통과한 뒤 위 열린 PR base 확인을
     거쳐 반영 커밋을 그대로 push 하고(게이트나 base 확인이 막으면 push 하지 않고 그 갈래대로 멈추거나 묻는다), 그 커밋이 셀프 리뷰를 안 거쳤다고 5단계
     갱신 갈래대로 PR 본문에 새 기록 칸을 달아 적는다 — PR 에는 앞서 게이트를 통과했다는 기록만 있어, 적지 않으면
