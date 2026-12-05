@@ -517,8 +517,8 @@ bash "<스킬 디렉터리>/scripts/branch-issue.sh" "<스킬 레포 루트>" <�
       `HEAD~1` 로 물러서라고 한다. upstream 이 걸린 채 그대로 풀리면 리뷰는 아직 안 올린 커밋만 보고, 다
       올린 뒤라면 **빈 diff** 를 본다. 5단계 push 전의 4단계 루프에는 upstream 이 없어 물러서는 갈래로
       간다(아래 "upstream을 설정하거나 되돌리는 절차는 없다"). upstream 이 걸려 있을 수 있는 것은 5단계
-      push 가 한 번 성공한 뒤에 도는 리뷰다(6단계 재리뷰 등 —
-      6단계 "범위 없는 `/code-review high` 는 여기서도 안 된다"). 격리 세션에서는 인용 없는 `@{upstream}` 이
+      push 가 한 번 성공한 뒤에 도는 6단계 재리뷰 같은 리뷰다(6단계
+      "범위 없는 `/code-review high` 는 여기서도 안 된다" 참고). 격리 세션에서는 인용 없는 `@{upstream}` 이
       명령 가드에 막혀 어느 갈래로 풀리는지조차 알 수 없다.
     - 새 지시문대로면 리뷰는 `git diff origin/HEAD...HEAD` 부터 친다. 이 레포처럼 `origin/HEAD` 가
       `origin/main` 을 가리키면 브랜치 전체를 보지만, 그 명령이 실패하거나(`origin/HEAD` 가 없는
