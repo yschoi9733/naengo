@@ -508,15 +508,16 @@ bash "<스킬 디렉터리>/scripts/branch-issue.sh" "<스킬 레포 루트>" <�
   - **범위**를 안 주면 무엇을 리뷰할지 리뷰가 스스로 고르고, 그 기준은 Claude Code 버전과 내부
     조건이 정한다. 같은 버전·같은 레벨 안에서도 갈린다 — 2.1.337 실행 파일을 열어 보면 `/code-review high` 가
     리뷰할 diff 를 고르는 Phase 0 지시문은 두 가지이고, 세션 모델로 고르는 리뷰 프롬프트 틀마다 둘 중 하나가
-    들어간다. 모델과 틀의 짝은 Claude Code 안에 박혀 있고 버전마다 바뀔 수 있어, 어느 쪽이 쓰일지
+    들어간다(틀에 따라 "Phase 0" 제목 없이 본문 첫머리에 들어가기도 한다). 모델과 틀의 짝은 Claude Code 안에 박혀 있고 버전마다 바뀔 수 있어, 어느 쪽이 쓰일지
     미리 알 수 없다. 두 지시문 모두, 커밋하지 않은 변경이 있거나 범위 diff 가 비었으면 `git diff HEAD` 도 범위에
     넣으라고 한다. 아래 두 갈래는 이 워크플로처럼 다 커밋한 뒤 리뷰하는 경우이고, 그때 `git diff HEAD` 는 비어 있다.
     - 옛 지시문은 `git diff @{upstream}...HEAD` 를 쓰라고 하고, upstream이 없으면 `main...HEAD` 나
-      `HEAD~1` 로 물러서라고 한다. 4단계 루프에는 upstream 이 없어(아래 "upstream을 설정하거나 되돌리는
-      절차는 없다") 이 물러서는 갈래로 간다. upstream 이 걸린 채 리뷰하는 것은 5단계 `push -u` 뒤의 6단계
-      재리뷰이고, 그때 그대로 풀리면 리뷰는 아직 안 올린 반영 커밋만 본다. 다 올린 뒤라면 **빈 diff** 를
-      본다 — 이어받은 브랜치는 이 때문에 `references/worktree.md` 이어받기 5번이 upstream 을 떼 둔다.
-      격리 세션에서는 인용 없는 `@{upstream}` 이 명령 가드에 막혀 어느 갈래로 풀리는지조차 알 수 없다.
+      `HEAD~1` 로 물러서라고 한다. upstream 이 걸린 채 그대로 풀리면 리뷰는 아직 안 올린 커밋만 보고, 다
+      올린 뒤라면 **빈 diff** 를 본다. 4단계 루프에는 upstream 이 없어 물러서는 갈래로 간다 — 새 브랜치는
+      push 전이고, 이어받은 브랜치는 이 빈 diff 때문에 `references/worktree.md` 이어받기 5번이 upstream 을
+      떼 둔다. upstream 이 걸려 있을 수 있는 것은 이어받기 5번을 거치지 않는 6단계 재리뷰다(6단계
+      "범위 없는 `/code-review high` 는 여기서도 안 된다"). 격리 세션에서는 인용 없는 `@{upstream}` 이
+      명령 가드에 막혀 어느 갈래로 풀리는지조차 알 수 없다.
     - 새 지시문대로면 리뷰는 `git diff origin/HEAD...HEAD` 부터 친다. 이 레포처럼 `origin/HEAD` 가
       `origin/main` 을 가리키면 브랜치 전체를 보지만, 그 명령이 실패하거나(`origin/HEAD` 가 없는
       클론 등) 그것과 `git diff HEAD` 가 둘 다 비면 같은 `main...HEAD`·`HEAD~1` 갈래로 떨어진다.
