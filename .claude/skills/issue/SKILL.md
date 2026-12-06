@@ -513,11 +513,11 @@ bash "<스킬 디렉터리>/scripts/branch-issue.sh" "<스킬 레포 루트>" <�
     미리 알 수 없다. 두 지시문 모두, 커밋하지 않은 변경이 있거나 범위 diff 가 비었으면 `git diff HEAD` 도
     범위에 넣으라고 한다. 아래 두 갈래는 이 워크플로처럼 다 커밋한 뒤 리뷰하는 경우이고, 그때
     `git diff HEAD` 는 비어 있다.
-    - 옛 지시문은 `git diff @{upstream}...HEAD` 를 쓰라고 하고, upstream이 없으면 `main...HEAD` 나
-      `HEAD~1` 로 물러서라고 한다. upstream 이 그 브랜치의 원격 ref(`origin/<브랜치>`)로 걸린 채 풀리면 리뷰는 아직 안 올린 커밋만 보고, 다
-      올린 뒤라면 **빈 diff** 를 본다. 5단계 push 전의 4단계 루프에는 upstream 이 없어 물러서는 갈래로
-      간다(아래 "upstream을 설정하거나 되돌리는 절차는 없다"). upstream 이 걸려 있을 수 있는 것은 5단계
-      push 가 한 번 성공한 뒤에 도는 6단계 재리뷰 같은 리뷰다(6단계
+    - 옛 지시문은 `git diff @{upstream}...HEAD` 를 쓰라고 하고, upstream 이 없으면 `main...HEAD` 나
+      `HEAD~1` 로 물러서라고 한다. upstream 이 그 브랜치의 원격 ref(`origin/<브랜치>`)로 걸린 채 풀리면
+      리뷰는 아직 안 올린 커밋만 보고, 다 올린 뒤라면 **빈 diff** 를 본다. 5단계 push 전의 4단계 루프에는
+      upstream 이 없어 물러서는 갈래로 간다(아래 "upstream을 설정하거나 되돌리는 절차는 없다"). upstream 이
+      걸려 있을 수 있는 것은 5단계 push 가 한 번 성공한 뒤에 도는 6단계 재리뷰 같은 리뷰다(6단계
       "범위 없는 `/code-review high` 는 여기서도 안 된다" 참고). 격리 세션에서는 인용 없는 `@{upstream}` 이
       명령 가드에 막혀 어느 갈래로 풀리는지조차 알 수 없다.
     - 새 지시문대로면 리뷰는 `git diff origin/HEAD...HEAD` 부터 친다. 이 레포처럼 `origin/HEAD` 가
@@ -920,8 +920,8 @@ bash "<스킬 디렉터리>/scripts/branch-issue.sh" "<스킬 레포 루트>" <�
     base 확인(`gh pr list --head "<브랜치>" --state open --limit 100 --json number,baseRefName`)도 한다 — 루프가 도는
     사이에 PR 이 새로 열릴 수 있다. `main` 이 아닌 base 의 PR 이 있으면 `origin/main...HEAD` 가 그 PR 과 다른 범위라,
     리뷰를 돌리거나 push 하지 않고 그 번호·base 를 보여 주고 묻는다. 이 PR 이 그 목록에 없으면(닫혔으면) 멈추고 보고한다.
-    **범위 없는 `/code-review high` 는 여기서도 안 된다** — 범위를 빼면 리뷰가 기준선을 스스로 골라(4단계), 반영
-    커밋만 보거나 push 뒤라면 **빈 diff** 를 보고 P1·P2 0건으로 통과할 수 있다.
+    **범위 없는 `/code-review high` 는 여기서도 안 된다** — 범위를 빼면 리뷰가 기준선을 스스로 고르고(4단계),
+    옛 지시문이 쓰이면 반영 커밋만 보거나 push 뒤라면 **빈 diff** 를 보고 P1·P2 0건으로 통과할 수 있다.
   - **사람이 재리뷰를 돌리지 말라고 했으면** 고친 파일의 기본 게이트(3단계)만 돌려 통과한 뒤 위 열린 PR base 확인을
     거쳐 반영 커밋을 그대로 push 하고(게이트나 base 확인이 막으면 push 하지 않고 그 갈래대로 멈추거나 묻는다), 그 커밋이 셀프 리뷰를 안 거쳤다고 5단계
     갱신 갈래대로 PR 본문에 새 기록 칸을 달아 적는다 — PR 에는 앞서 게이트를 통과했다는 기록만 있어, 적지 않으면
