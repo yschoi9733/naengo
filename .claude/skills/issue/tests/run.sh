@@ -2112,7 +2112,7 @@ if [ -n "$PR_AT" ] && [ -n "$BODY_AT" ] && [ "$PR_AT" -lt "$BODY_AT" ]; then ok;
 # 붙은 끝(`.)`·`.**`)도 문장 끝으로 보지 않아 다음 문장까지 잡을 수 있다 — 넘치게 잡으면 이 검사가 실패해 드러나고
 # 조용히 지나가지 않으니 받아들인 한계다.
 SKILL_JOINED=$(LC_ALL=C tr '\n' ' ' < "$SKILL_DIR/SKILL.md" | LC_ALL=C tr -s ' ')
-for want in '**PR 에는 리뷰를 마친 코드만 올린다**' '**리뷰 없이 PR 에 실리는 코드도 기본 게이트(3단계)는 거친다**' '**세션이 원격 커밋을 합치는 것은 물어서 합치라는 답을 받았을 때뿐이다**' '합치는 명령을 친 뒤에는(ff 로 붙기만 했어도) `git fetch origin "refs/heads/main"` 으로 `origin/main` 을 새로 받는다' '고친 파일이 아니라 이 브랜치 범위(`origin/main...HEAD` 목록)의 파일에 해당하는 게이트를 돌린다' '**push 하지 않은 커밋이 있는 채 멈추거나 물으면 그 목록을 보고에 붙인다**' 'push 하는 코드는 마지막 라운드가 본 코드와 같아야 한다' '반영 커밋을 **push 하지 않은 채**' '**`/code-review high origin/main...HEAD`** 로 로컬 변경을 리뷰하고' '첫 라운드 전에 `git fetch origin "refs/heads/main"` 으로' '**상한·안전장치로 멈추면** push 하지 않고' '**붙이지도 합치지도 않고 멈춰서 묻는다**' '게이트 뒤 P3 를 반영하면 한 라운드' '게이트를 닫은 라운드 뒤에 P3 를 반영했으면 push 하기 전에 리뷰를 한 라운드 더 돈다' '상한에 닿은 라운드에서 게이트가' '`git -c core.quotePath=false diff --no-renames --name-only origin/main...HEAD`'; do
+for want in '**PR 에는 리뷰를 마친 코드만 올린다**' '**리뷰 없이 PR 에 실리는 코드도 기본 게이트(3단계)는 거친다**' '**세션이 원격 커밋을 합치는 것은 물어서 합치라는 답을 받았을 때뿐이다**' '어느 쪽이든 `git fetch origin "refs/heads/main"` 으로 `origin/main` 을 새로 받는다' '고친 파일이 아니라 이 브랜치 범위(`origin/main...HEAD` 목록)의 파일에 해당하는 게이트를 돌린다' '**push 하지 않은 커밋이 있는 채 멈추거나 물으면 그 목록을 보고에 붙인다**' 'push 하는 코드는 마지막 라운드가 본 코드와 같아야 한다' '반영 커밋을 **push 하지 않은 채**' '**`/code-review high origin/main...HEAD`** 로 로컬 변경을 리뷰하고' '첫 라운드 전에 `git fetch origin "refs/heads/main"` 으로' '**상한·안전장치로 멈추면** push 하지 않고' '**붙이지도 합치지도 않고 멈춰서 묻는다**' '게이트 뒤 P3 를 반영하면 한 라운드' '게이트를 닫은 라운드 뒤에 P3 를 반영했으면 push 하기 전에 리뷰를 한 라운드 더 돈다' '상한에 닿은 라운드에서 게이트가' '`git -c core.quotePath=false diff --no-renames --name-only origin/main...HEAD`'; do
   if LC_ALL=C grep -Fq -- "$want" <<< "$SKILL_JOINED"; then ok; else bad "문서: 리뷰를 마친 코드만 push 한다" "$want"; fi
 done
 # 읽을 파일이 없으면(references 가 옮겨져 glob 이 글자 그대로 남는 등) 검사가 소리 없이 꺼지지 않게 실패로 낸다.
@@ -2127,7 +2127,7 @@ if [ -z "$OUT" ]; then ok; else bad "문서: 리뷰 전에 push 하던 옛 순�
 # 되살아나기 쉬워 옛 문장의 꼴로 잡는다 — 위 검사처럼 줄을 이어 붙인 글에서 찾는다.
 OUT=$(for f in "$SKILL_DIR/SKILL.md" "$SKILL_DIR"/references/*.md; do
   [ -f "$f" ] || { printf '%s: 읽을 파일이 없다\n' "$f"; continue; }
-  LC_ALL=C tr '\n' ' ' < "$f" | LC_ALL=C tr -s ' ' | LC_ALL=C grep -oE 'ff ?로 붙인 커밋|ff ?로 붙이는 원격 커밋|ff ?로 붙였거나|ff ?로 붙인 뒤|붙이거나 합친|기록으로 갈음|가 되면 그대로 잇는다|5·6단계의 .merge --ff-only|ff ?로 붙였으면|ff ?로 붙인 원격 커밋|고치지 않은 채 멈' | while IFS= read -r m; do printf '%s: %s\n' "${f##*/}" "$m"; done
+  LC_ALL=C tr '\n' ' ' < "$f" | LC_ALL=C tr -s ' ' | LC_ALL=C grep -oE 'ff ?로 붙인 커밋|ff ?로 붙이는 원격 커밋|ff ?로 붙였거나|ff ?로 붙인 뒤|붙이거나 합친|기록으로 갈음|가 되면 그대로 잇는다|5·6단계의 .merge --ff-only|ff ?로 붙였으면|ff ?로 붙인 원격 커밋|고치지 않은 채 멈|고치지 않고 (아래대로 )?멈춘다' | while IFS= read -r m; do printf '%s: %s\n' "${f##*/}" "$m"; done
 done)
 if [ -z "$OUT" ]; then ok; else bad "문서: push 거부 뒤 스스로 붙이거나 합치던 옛 갈래가 남지 않았다" "$OUT"; fi
 
