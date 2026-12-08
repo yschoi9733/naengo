@@ -2127,7 +2127,7 @@ if [ -z "$OUT" ]; then ok; else bad "문서: 리뷰 전에 push 하던 옛 순�
 # 되살아나기 쉬워 옛 문장의 꼴로 잡는다 — 위 검사처럼 줄을 이어 붙인 글에서 찾는다.
 OUT=$(for f in "$SKILL_DIR/SKILL.md" "$SKILL_DIR"/references/*.md; do
   [ -f "$f" ] || { printf '%s: 읽을 파일이 없다\n' "$f"; continue; }
-  LC_ALL=C tr '\n' ' ' < "$f" | LC_ALL=C tr -s ' ' | LC_ALL=C grep -oE 'ff ?로 붙인 커밋|ff ?로 붙이는 원격 커밋|ff ?로 붙였거나|ff ?로 붙인 뒤|붙이거나 합친|기록으로 갈음|가 되면 그대로 잇는다|5·6단계의 .merge --ff-only' | while IFS= read -r m; do printf '%s: %s\n' "${f##*/}" "$m"; done
+  LC_ALL=C tr '\n' ' ' < "$f" | LC_ALL=C tr -s ' ' | LC_ALL=C grep -oE 'ff ?로 붙인 커밋|ff ?로 붙이는 원격 커밋|ff ?로 붙였거나|ff ?로 붙인 뒤|붙이거나 합친|기록으로 갈음|가 되면 그대로 잇는다|5·6단계의 .merge --ff-only|ff ?로 붙였으면|ff ?로 붙인 원격 커밋|고치지 않은 채 멈' | while IFS= read -r m; do printf '%s: %s\n' "${f##*/}" "$m"; done
 done)
 if [ -z "$OUT" ]; then ok; else bad "문서: push 거부 뒤 스스로 붙이거나 합치던 옛 갈래가 남지 않았다" "$OUT"; fi
 
