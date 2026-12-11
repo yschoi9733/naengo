@@ -1,5 +1,5 @@
 #!/bin/bash
-# git worktree remove 가 함께 지울 무시 대상 파일 중 다시 만들 수 없는 것을 찾는다. 아무것도 지우지 않는다.
+# git worktree remove 가 함께 지울 무시 대상 파일 중 지워도 되는 것으로 치지 않는 것(아래 목록 밖)을 찾는다. 아무것도 지우지 않는다.
 # remove 는 추적 안 된 파일이 있으면 거부하지만 .gitignore 대상은 묻지 않고 디렉터리째 지운다. 이 레포의
 # 무시 대상에는 비밀 값 파일(.env·.env.*·application-local.*·frontend 의 *.local)·수집한 데이터(ai/data/·맨 위 /data/)·편집기 설정(.vscode/)·
 # 로그(frontend/logs/·*.log)처럼 다른 곳에 없을 수 있는 것이 들어 있다.
@@ -12,13 +12,13 @@
 #   MISSING       그 경로에 아무것도 없다 — remove 가 지울 파일이 없다
 #   NOT_WORKTREE  그 경로가 워크트리의 최상위가 아니다(.git 없이 되살아난 디렉터리, 심볼릭 링크 등) — 판정하지
 #                 않는다
-#   CLEAN         무시 대상이 없거나 다시 만들 수 있는 것뿐이다
+#   CLEAN         무시 대상이 없거나, 다시 만들 수 있는 것과 /issue 가 머지 때까지만 두는 기록뿐이다
 #   KEEP          그 밖의 무시 대상이 있다. keep <워크트리 기준 상대경로> 줄(최대 20줄), 20개를 넘으면
 #                 keep-more 20+ 줄이 붙는다
 #
-# 다시 만들 수 있는 것으로 치는 것은 /issue 3단계 게이트(CLAUDE.md `빌드 / 실행` 절 — backend 의 ./gradlew build,
+# 지워도 되는 것으로 치는 것은 /issue 3단계 게이트(CLAUDE.md `빌드 / 실행` 절 — backend 의 ./gradlew build,
 # ai 의 uv run ruff·pytest, frontend 의 npm ci·npm run lint·npm test·npm run build·npm run format:check)와 IDE·하네스가
-# 만드는 자리뿐이다:
+# 만드는 자리(다시 만들 수 있다)와 /issue 가 머지 때까지만 두는 기록(아래 scratchpad 의 네 파일 — 다시 만들 수는 없다)뿐이다:
 #   - frontend/node_modules 디렉터리(npm ci 가 package-lock.json 대로 통째로 다시 만든다. 개발 서버·Vitest 의 캐시
 #     node_modules/.vite·타입 검사의 node_modules/.tmp 도 그 안이다)
 #   - frontend/dist 디렉터리(게이트의 npm run build 가 만든다. vite build 는 빌드마다 dist 를 비우고 다시 쓰는 산출물
@@ -32,6 +32,11 @@
 #   - scratchpad/issue-rounds·scratchpad/issue-rereview-rounds 파일(/issue 셀프 리뷰의 셈 기록 — SKILL.md 4단계 "셈 기록",
 #     round-count.sh. PR 이 머지될 때까지 남겨 두는 파일이라, 사람이 보게 하면 머지 정리가 매번 멈춘다. 지운 워크트리를
 #     다시 붙이면 기록이 없어 SKILL.md 대로 셈을 사람에게 묻는다)
+#   - scratchpad/issue-round-log.md·scratchpad/issue-rereview-round-log.md 파일(/issue 셀프 리뷰의 라운드 기록 — SKILL.md
+#     4단계 "라운드 기록 파일". 셈 기록처럼 PR 이 머지될 때까지 남겨 두는 파일이라, 사람이 보게 하면 머지 정리가 매번
+#     멈춘다. 내용은 PR 본문에 옮겨 싣는 것이지만 실렸는지는 보지 않는다 — 기록의 꼴을 판정하지 않으려는 것이고, 싣지
+#     못한 라운드가 남은 채 머지된 PR 이면 그 라운드도 함께 지워진다. 지운 워크트리를 다시 붙이면 기록이 없어 SKILL.md
+#     대로 그때부터 새로 적는다)
 #   - 최상위와 backend·ai·frontend 바로 아래의 .idea 디렉터리(개발자가 PR 의 코드를 보려고 워크트리나 그 폴더를
 #     JetBrains IDE(IntelliJ IDEA·PyCharm·WebStorm)로 열면 생긴다 — IDE 가 다시 만든다). 다만 .idea 안에 팀이 남기려고 만드는 폴더(runConfigurations·inspectionProfiles·
 #     dictionaries·scopes·fileTemplates·codeStyles — 프로젝트 파일로 저장한 실행 구성·설정)나 사람이 만든 작업이
@@ -50,7 +55,7 @@
 # 이름만으로 넘기지 않는다. 같은 이름이 다른 자리에 있으면 사람이 만든 것일 수 있다 — 엉뚱한 자리의 node_modules·
 # dist·.idea·.venv·__pycache__(.gitignore 가 어느 깊이든 무시한다), scratchpad/ 에 남긴 메모(이전 리뷰에서 실측).
 # 최상위 scratchpad/ 는 한 줄로만 나오므로 안을 들여다보고 하나씩 가린다(5단계가 거기 둔 PR 본문 파일은 다 쓰면
-# 지우므로, 위 셈 기록 두 파일 밖에 남은 것은 사람이 본다).
+# 지우므로, 위 셈 기록 두 파일과 라운드 기록 두 파일 밖에 남은 것은 사람이 본다).
 #
 # 종료 코드: 0 판정함 · 2 사용법 · 3 환경 실패(git 이 "레포가 아니다" 밖의 이유로 실패했다 — 소유권 문제 등)
 
@@ -103,7 +108,7 @@ probe=$tmpd/probe
 # 워크트리에서 커밋 중인 다른 세션과 잠금을 다투면 안 된다.
 git --no-optional-locks status --porcelain=v1 -z -unormal --ignored=matching > "$out" || die_env "git status 실패: $d"
 
-# 링크가 아닌 일반 파일·디렉터리일 때만 참 — 링크는 이름이 맞아도 다시 만들 수 있는 것으로 치지 않는다.
+# 링크가 아닌 일반 파일·디렉터리일 때만 참 — 링크는 이름이 맞아도 지워도 되는 것으로 치지 않는다.
 plain_file() { [ -f "$1" ] && [ ! -L "$1" ]; }
 plain_dir() { [ -d "$1" ] && [ ! -L "$1" ]; }
 
@@ -117,7 +122,8 @@ ide_local_only() {
   return 0
 }
 
-# $1 슬래시를 뗀 상대경로. 다시 만들 수 있는 자리면 참 — 파일·디렉터리 구분은 git 이 낸 모양이 아니라 plain_file·
+# $1 슬래시를 뗀 상대경로. 지워도 되는 것으로 치는 자리(머리말의 목록)면 참(함수 이름은 그 목록이 다시 만들 수 있는
+# 것뿐이던 때의 것이다) — 파일·디렉터리 구분은 git 이 낸 모양이 아니라 plain_file·
 # plain_dir 가 디스크에서 본다.
 regenerable() {
   local q=$1
@@ -141,6 +147,10 @@ regenerable() {
       return
       ;;
     .claude/settings.local.json | scratchpad/issue-rounds | scratchpad/issue-rereview-rounds)
+      plain_file "$q"
+      return
+      ;;
+    scratchpad/issue-round-log.md | scratchpad/issue-rereview-round-log.md)
       plain_file "$q"
       return
       ;;
