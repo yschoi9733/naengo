@@ -79,8 +79,9 @@
   로 받고 `refs/remotes/origin/<브랜치>` 를 **만들지 않으며**, `git fetch origin "<브랜치>:<브랜치>"` 는
   **태그 커밋을 가리키는 로컬 브랜치를 조용히 만든다.** `git log … "..<브랜치>"` 와 `merge-base` 는 태그
   커밋으로 계산하고, `git push origin --delete "<브랜치>"` 는 `dst refspec … matches more than one` 으로 죽는다.
-  `refs/heads/` 를 붙이면 전부 브랜치로 간다. 지금 이 레포에는 태그가 없어 당장 터지지는 않지만,
-  브랜치 이름이 이슈 번호에서 나와 사람이 고르지 않으므로 규칙으로 막아 둔다.
+  `refs/heads/` 를 붙이면 전부 브랜치로 간다. 태그가 없거나 `v<버전>` 꼴뿐인 레포면 이 스킬이 만드는 브랜치
+  이름(`<타입>/<번호>-<기능>`)과 겹치지 않아 당장 터지지는 않지만, 태그는 언제든 다른 꼴로도 달 수 있고 이 규칙은 사람이
+  만든 브랜치(이어받은 이름, PR 의 `headRefName`)에도 걸리므로 규칙으로 막아 둔다.
   **`git worktree add "<경로>" "<브랜치>"` 와 `git branch -D "<브랜치>"` 에는 붙이지 않는다** — 둘은 맨 이름을
   브랜치로 보고(실측), `worktree add` 에 `refs/heads/<브랜치>` 를 주면 오히려 **detached** 로 열린다(실측).
   `ls-remote --heads`·`for-each-ref refs/heads/…`·`gh pr list --head` 도 이미 브랜치만 본다. (같은 이름의
@@ -278,7 +279,7 @@ gh pr list --head "<브랜치>" --state all --limit 100 --json number,state,base
      붙인다("먼저 알아 둘 것": 맨 이름이면 같은 이름의 태그가 있을 때 태그 커밋을 가리키는 로컬 브랜치가
      생긴다). `worktree add` 쪽 `<브랜치명>` 에는 붙이지 않는다(같은 항목 — 붙이면 detached 로 열린다).
      **`already exists` 로 실패하면** 그 자리에 등록 없는 디렉터리가 있는 것이다(지운 뒤 Finder 가
-     `.DS_Store` 를 다시 썼거나 JetBrains IDE(WebStorm 등)·도는 프로세스가 그 경로에 파일을 썼다 — 빈 디렉터리가 아니면
+     `.DS_Store` 를 다시 썼거나 JetBrains IDE·도는 프로세스가 그 경로에 파일을 썼다 — 빈 디렉터리가 아니면
      `add` 가 거부한다). 아래 제거 절차 **4번만** 돌리되 **대상은 방금
      `add` 가 실패한 그 경로 하나로 못박는다** — 이슈 번호로 훑는 갈래로 흘려보내면 재시도 슬러그
      (`fix+287-a`·`fix+287-b`)가 둘 다 걸려 막고 있지 않은 쪽까지 지운다. 처리한 뒤 재부착을 다시
@@ -370,14 +371,14 @@ merge-cleanup.md 가 이미 받는다). 그다음 그 이름으로 0번부터 �
 
 ```
 mktemp -d /tmp/issue-scripts.XXXXXX
-cp -R "<스킬 디렉터리>/scripts" "<스킬 디렉터리>/references" "<스킬 디렉터리>/SKILL.md" "<mktemp 가 낸 경로>/"
+cp -R "<스킬 디렉터리>/scripts" "<스킬 디렉터리>/references" "<스킬 디렉터리>/repo" "<스킬 디렉터리>/SKILL.md" "<mktemp 가 낸 경로>/"
 ```
 
 둘 다 격리 세션의 명령 가드를 통과한다(실측). `mktemp` 가 낸 경로를 아래에서 `<사본>` 이라 부른다. **이 세션에서
 그 뒤에 부르는 스크립트는 전부 사본으로 친다** — 이 절차 0~6번은 경로를 `<사본>/scripts/…` 로 적어 두었고, 2단계
 잔재 정리로 왔다면 그 뒤 새 워크트리에서 도는 6단계 재진입의 `find.sh` 까지다. 다른 문서에
 `<스킬 디렉터리>/scripts/<이름>.sh` 라고 적힌 자리도 이 뒤로는 `<사본>/scripts/<이름>.sh` 로 읽는다. **이 문서와
-merge-cleanup.md 를 다시 Read 할 때도 `<사본>/references/<이름>.md` 로, SKILL.md 는 `<사본>/SKILL.md` 로 읽는다** —
+merge-cleanup.md 를 다시 Read 할 때도 `<사본>/references/<이름>.md` 로, SKILL.md 는 `<사본>/SKILL.md` 로, repo.md 는 `<사본>/repo/repo.md` 로 읽는다** —
 3번 `remove` 뒤에는 원본이 없을 수 있다((e)가 SKILL.md 2단계 항목을 정본으로 가리킨다). 사본은 지우지 않는다(임시
 디렉터리라 OS 가 치운다). 사람 답을 받아 0번부터 다시 돌 때 또 뜨지 않아도 된다 — 같은 세션이면 먼저 뜬 사본이
 그대로 있다.
@@ -504,16 +505,10 @@ bash "<사본>/scripts/inside.sh" "<대상 path>"
 ### 2. 워크트리 안에서 도는 작업 멈추기
 
 지운 뒤에도 워크트리 안에서 도는 프로세스가 있으면 그 경로에 파일을 다시 써서 디렉터리를 되살린다 — 이 세션이
-띄운 Gradle 빌드면 `backend/build/`·`backend/.gradle/`, `uv run` 이면 `ai/.venv/`·캐시, `npm ci` 면
-`frontend/node_modules/`, 웹 개발 서버·테스트면 `frontend/node_modules/.vite/`, 웹 빌드면 `frontend/dist/`, JetBrains IDE(IntelliJ
-IDEA·PyCharm·WebStorm)면 `.idea/` 다. **이 세션이 그 경로 안에서 띄운 백그라운드 작업**(`run_in_background` 로 띄운
-`./gradlew` 빌드·`bootRun`, `uv run pytest`·`uvicorn`, `npm ci`·`npm test`·`npm run build`·개발 서버 `npm run dev`, 그
-경로를 보는 Monitor)이 아직 돌면 끝나기를 기다리거나 `TaskStop` 으로 멈춘다. 서버(`bootRun`·`uvicorn`·`npm run dev`)는
-스스로 끝나지 않으니 기다리지 않고 멈춘다. Gradle 빌드도 `TaskStop` 으로 멈춰도 된다 — 클라이언트가 끊기면 데몬이 그
-빌드를 취소한다(다른 레포 실측: 태스크가 한창 돌 때 클라이언트를 죽이자 5초 안에 데몬이 `IDLE` 로 돌아갔고, 그 뒤 30초
-동안 워크트리에 아무 파일도 쓰지 않았다). 포그라운드 `./gradlew` 가 Bash 제한 시간으로 끊긴 것도 같아서 따로 기다릴
-것이 없다. 남은 Gradle 데몬은 멈추지 않는다(`./gradlew --stop` 도 치지 않는다) — 다른 체크아웃·IDE 와 함께 쓰는
-데몬이고, 빌드가 끝나면 그 경로에 쓰지 않는다. `<경로>` 는 0번이 정한 대상 `path`, 4번에서 부를 때는 그 고아 경로다.
+띄운 게이트면 그 산출물, JetBrains IDE 면 `.idea/` 다(게이트가 되살리는 자리는 `repo/repo.md` "워크트리 안에서 도는
+작업"). **이 세션이 그 경로 안에서 띄운 백그라운드 작업**(`run_in_background` 로 띄운 게이트와 같은 절에 적힌 작업, 그
+경로를 보는 Monitor)이 아직 돌면 끝나기를 기다리거나 `TaskStop` 으로 멈춘다. `<경로>` 는 0번이 정한 대상 `path`, 4번에서
+부를 때는 그 고아 경로다.
 
 **JetBrains IDE 가 떠 있으면 `<경로>` 를 연 창이 있는지 사람에게 묻는다.** 본 체크아웃은 워크트리가 쥔 브랜치를
 체크아웃할 수 없어서, PR 의 코드를 보거나 돌려 보려고 개발자가 워크트리를 IDE 로 열어 두는 일이 흔하다. 열린 채
@@ -521,36 +516,41 @@ IDEA·PyCharm·WebStorm)면 `.idea/` 다. **이 세션이 그 경로 안에서 �
 지운 워크트리 자리에 프로젝트 파일을 되살린 일이 있어 둔 확인이다). 떠 있는지는 IDE 본체 실행 파일로 본다 — 앱
 이름만으로 찾으면 IDE 에 딸린 런타임(`Contents/jbr`)으로 도는 보조 프로세스까지 걸려, IDE 를 닫은 뒤에도 묻고
 출력이 매번 달라진다. 앱 이름이 아니라 앱 꾸러미 안의 본체 자리(`<앱>.app/Contents/MacOS/<실행 파일>`)를 보므로
-`WebStorm EAP.app` 같은 판도 잡는다. 실행 파일 이름은 IntelliJ IDEA 가 `idea`, WebStorm 이 `webstorm`, PyCharm 이
-`pycharm` 이고 셋 다 같은 `.idea/` 를 쓴다(`idea` 는 깔린 IntelliJ IDEA 꾸러미에서 확인했고, `webstorm`·`pycharm` 은
-JetBrains 설치 안내의 `<앱>.app/Contents/MacOS/<실행 파일>` 꼴을 따랐다 — 둘을 깔아 재 보지는 않았다):
+`PyCharm CE.app` 같은 판도 잡는다. 실행 파일 이름은 IntelliJ IDEA 가 `idea`, PyCharm 이 `pycharm`, WebStorm 이
+`webstorm`, DataSpell 이 `dataspell` 이고 넷 다 같은 `.idea/` 를 쓴다(`idea` 는 깔린 IntelliJ IDEA 꾸러미에서 확인했고,
+나머지 셋은 이름만 더했고 실물로 재 보지는 않았다):
 
 ```
-pgrep -fl '\.app/Contents/MacOS/(webstorm|idea|pycharm)( |$)'
+pgrep -fl '\.app/Contents/MacOS/(idea|pycharm|webstorm|dataspell)( |$)'
 ```
 
-출력이 없으면 떠 있지 않으니 묻지 않는다. 떠 있으면 `<pid> /Applications/WebStorm.app/Contents/MacOS/webstorm` 꼴
+출력이 없으면 떠 있지 않으니 묻지 않는다. 떠 있으면 `<pid> /Applications/PyCharm.app/Contents/MacOS/pycharm` 꼴
 줄이 나온다(이 패턴이 본체 자리만 잡고 `Contents/jbr` 아래 프로세스와 `ideas` 처럼 이름이 이어지는 실행 파일은
 넘기는 것은 같은 이름의 가짜 프로세스로 확인했다. IDE 를 띄워 재 보지는 않았다). 그때 `<경로>` 를 연
 창이 있으면 닫아 달라고 한다. 이 세션이 사람의 요청으로 그 워크트리를 IDE 에 열었으면 그 창부터 닫아 달라고 한다.
 **답을 받으면 바로 다음 삭제로 가지 않고** 아래 마지막 문단의 "이어 가는 자리" 대로 다시 돈다 — 묻고 기다린 것이라
-그 사이 대상이 바뀌었을 수 있다(위 "먼저 알아 둘 것"). 띄운 작업도 떠 있는 IDE 도 없으면 이 항목은 할 일이 없다.
+그 사이 대상이 바뀌었을 수 있다(위 "먼저 알아 둘 것"). 띄운 작업도, 떠 있는 IDE 도, 아래 더 볼 프로세스도 없으면
+이 항목은 할 일이 없다.
 4번에서 고아 경로로 불렀어도 IDE 가 떠 있으면 묻는다 — 그 자리를 되살린 것이 열린 IDE 일 수 있고(이어받기의
 `already exists` 도 그렇다), 4) 의 `rm -rf` 뒤에는 다시 판정하는 단계가 없다. 본 체크아웃에 IDE 를 열어 둔 채 고아
 경로가 여럿이면 경로마다 묻게 되는데, 그 소음은 감수한다.
 
+**`repo/repo.md` "워크트리 안에서 도는 작업"에 더 볼 프로세스가 적혀 있으면 그것도 떠 있는지 본다.** 떠 있으면 그 절에
+적힌 대로 멈추거나 묻는다. 답을 받은 뒤에는 IDE 창 질문과 같이 아래 "이어 가는 자리" 대로 다시 돈다. 4번에서 고아 경로로
+불렀어도 같다.
+
 **멈추지 못하면 다음 삭제로 넘어가지 않는다** — 제거 대상이면 3번 `remove`, 4번에서 불렀으면 그 4) `rm -rf`
-다. 그 작업과 멈추지 못한 이유를 보여주고 묻는다. 다른 세션이나 사람 터미널에서 도는 프로세스(사람이 워크트리에서
-띄운 개발 서버 등)는 여기서 보이지 않는다. 그런 프로세스가 디렉터리를 되살리면 4번이 판정한다(비었거나 `.DS_Store` 뿐이면 치우고, 그 밖이면 목록을
-보여 주고 묻는다). **이어 가는 자리**는 — 위 IDE 창 질문이든 이 질문이든 — 위 "먼저 알아 둘 것"의 규칙대로다.
+다. 그 작업과 멈추지 못한 이유를 보여주고 묻는다. 다른 세션이나 사람 터미널에서 도는 프로세스는 여기서 보이지
+않는다. 그런 프로세스가 디렉터리를 되살리면 4번이 판정한다(비었거나 `.DS_Store` 뿐이면 치우고, 그 밖이면 목록을
+보여 주고 묻는다). **이어 가는 자리**는 — 위 IDE 창·더 볼 프로세스 질문이든 이 질문이든 — 위 "먼저 알아 둘 것"의 규칙대로다.
 **제거 대상 워크트리로 불렀으면 0번 ②부터 다시 돈다** — 기다리는 사이 detached·다른 브랜치로 바뀐 워크트리를 낡은
 대상 그대로 지우지 않게 한다. 4번에서 고아 경로로 불렀으면 4번의 그 경로 1)부터 이어 간다.
 
 ### 3. 워크트리 제거
 
 **먼저 `remove` 가 함께 지울 무시 대상 파일을 본다.** `remove` 는 추적 안 된 파일이 있으면 거부하지만
-`.gitignore` 대상은 묻지 않고 디렉터리째 지운다. 이 레포의 무시 대상에는 비밀 값 파일(`.env`·`application-local.*`),
-수집한 데이터(`ai/data/`·레포 맨 위 `/data/`), 편집기 설정(`.vscode/`)처럼 다른 곳에 없을 수 있는 것이 들어 있다:
+`.gitignore` 대상은 묻지 않고 디렉터리째 지운다. 무시 대상에는 비밀 값 파일(`.env`)이나 편집기
+설정(`.vscode/`)처럼 다른 곳에 없을 수 있는 것이 들어 있다:
 
 ```
 bash "<사본>/scripts/ignored-check.sh" "<대상 path>"
@@ -560,12 +560,12 @@ bash "<사본>/scripts/ignored-check.sh" "<대상 path>"
 세션이나 사람 터미널에서 도는 프로세스가 그 틈에 무시 대상 파일을 쓰는 것까지는 막지 못한다(2번이 그런
 프로세스를 볼 수 없는 것과 같은 한계다).
 
-- `CLEAN` — 무시 대상이 없거나 다시 만들 수 있는 것(게이트가 만드는 `frontend/node_modules`·`frontend/dist`·`backend/build`·
-  `ai/.venv` 등과 JetBrains IDE 산출물, 하네스의 `.claude/settings.local.json`, 빈 디렉터리 등 — 스크립트 머리말)이나 `/issue` 가 머지 때까지만 두는 기록(SKILL.md 4단계의 셈 기록·라운드 기록 파일 — 다시
+- `CLEAN` — 무시 대상이 없거나 다시 만들 수 있는 것(게이트·JetBrains IDE 가 만드는 자리, 하네스의
+  `.claude/settings.local.json`, 빈 디렉터리 등 — 스크립트와 `repo/ignored.sh` 의 머리말)이나 `/issue` 가 머지 때까지만 두는 기록(SKILL.md 4단계의 셈 기록·라운드 기록 파일 — 다시
   만들 수는 없고, PR 에 싣지 못한 라운드가 있으면 함께 지워진다)뿐이다. 아래
   `remove` 로 간다.
 - `KEEP` — **이 절차는 지우지 않는다.** `keep` 줄을 보여 주고, 사람이 그 파일을 옮기거나 직접 지운 뒤 다시
-  부르게 한다. "그냥 지워라"는 답이어도 같다 — 디렉터리 줄(`tools/node_modules/`)은 그 안을 통째로 가리켜서 답한 뒤에
+  부르게 한다. "그냥 지워라"는 답이어도 같다 — 디렉터리 줄(`tools/.venv/`)은 그 안을 통째로 가리켜서 답한 뒤에
   안에 새로 생긴 것이 목록에 드러나지 않고, `keep-more 20+` 면 목록이 전부도 아니다. 정리했다는 답을 받으면 위
   "먼저 알아 둘 것"의 규칙대로 다시 돌고(0~3번에서 물었으니 0번 ①을 본 뒤 ②부터), 이 확인이 `CLEAN` 일 때만 `remove` 로 간다(이 갈래에는
   "같은 출력이면 답대로 간다"를 적용하지 않는다 — 3번 `contains modified` 갈래와 같다).
@@ -640,7 +640,7 @@ bash "<사본>/scripts/find.sh" "<스냅숏>" "<브랜치>" "<대상 path>"
   `orphan-check.sh` 로 판정해 치운다. 1번이 `INSIDE` 였어도 여기서는 나가지 않는다 — `prune` 은 등록만
   지워 cwd 가 남아 있고, 그 디렉터리는 4번 2)가 `INSIDE` 로 멈춘다.
 - `contains modified or untracked files` — **커밋되지 않은 변경**(추적 안 된 신규 파일이든 수정된 추적
-  파일이든)이 있다. `.gitignore` 에 있는 것(`node_modules/`·`dist/`·`.idea/`·`.DS_Store`·`scratchpad/`)은
+  파일이든)이 있다. `.gitignore` 에 있는 것(`.venv/`·`.idea/`·`.DS_Store`·`scratchpad/` 등)은
   제거를 막지 않으므로, 막고 있는 건 커밋 전에 중단된 실작업이다. (무시 대상은 막지 않는 대신 묻지 않고 함께
   지워진다 — 그래서 위에서 `ignored-check.sh` 로 먼저 봤다.) **`--force` 를 쓰지
   않고**(그 작업이 사라진다) 사람에게 알린다. **어떤 답으로도 `--force` 를 쓰지 않는다** — "그냥 지워라"는
