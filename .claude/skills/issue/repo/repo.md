@@ -22,7 +22,7 @@
   `npm ci` 를 한다**(테스트·개발 서버만 따로 돌릴 때도 그 워크트리에서 처음 돌리기 전에 한다. backend·ai·스킬 게이트
   앞에는 하지 않는다). `frontend/node_modules/` 는 워크트리마다 따로라 새 워크트리에는 없다. 본 체크아웃의
   `frontend/node_modules/` 는 워크트리(`<레포 루트>/.claude/worktrees/` 아래)의 위 폴더 길에 없어서 없으면 대개 오류로
-  드러나지만, Node 와 npm 은 위 폴더로 올라가며 찾으므로 그 길 어딘가(홈 디렉터리 등)에 `node_modules/` 가 생기면 오류
+  드러나지만, Node 와 npm 은 위 폴더로 올라가며 찾으므로 그 길 어딘가(홈 폴더 등)에 `node_modules/` 가 생기면 오류
   없이 이 브랜치가 아닌 의존성 버전으로 게이트가 돈다(다른 레포 실측 — `node_modules/` 없는 워크트리에서 `npm exec` 가 위
   폴더의 eslint 를 골랐다). 있는지로 가리거나 언제 바뀌었는지 따지지 않고 매번 하는 이유는, 의존성 없이 띄운 개발
   서버·타입 검사도 캐시(`node_modules/.vite`·`node_modules/.tmp`)를 만들어 "있다"로 보이고, 끊긴 `npm ci` 는 반쯤 받은 채
@@ -45,7 +45,7 @@
 
 ## 커밋하지 않는 것
 
-CLAUDE.md 가 코드에 넣지 말라는 비밀 값(API 키·내부 토큰 등), 수집한 레시피 원문, 개인 정보(홈 디렉터리 경로 등). `.env`·
+CLAUDE.md 가 코드에 넣지 말라는 비밀 값(API 키·내부 토큰 등), 수집한 레시피 원문, 개인 정보(홈 폴더 경로 등). `.env`·
 `application-local.*`·`frontend/.env.local`·`ai/data/`·레포 맨 위 `/data/` 는 `.gitignore` 에 있지만 강제 add(`-f`)는 막지 못한다.
 
 ## 눈으로 확인할 것

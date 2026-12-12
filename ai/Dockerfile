@@ -16,7 +16,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-editable
 
 FROM python:3.13-slim-trixie
-# 홈 아래(~/.cache 등)에 쓰는 라이브러리가 있어 홈 디렉터리를 만든다
+# 홈 아래(~/.cache 등)에 쓰는 라이브러리가 있어 홈 폴더를 만든다
 RUN groupadd --system naengo && useradd --system --gid naengo --create-home naengo
 COPY --from=build /app/.venv /app/.venv
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
