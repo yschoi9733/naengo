@@ -22,7 +22,7 @@ touch "$IG/frontend/node_modules/react/cjs/react.development.js" "$IG/frontend/n
   "$IG/frontend/.idea/workspace.xml" "$IG/frontend/.DS_Store"
 run "$R" "$S/ignored-check.sh" "$IG"
 check "ignored: 게이트·JetBrains IDE 가 만드는 자리뿐" CLEAN
-# 이름이 맞아도 디렉터리가 아니거나 링크면 사람이 본다.
+# 이름이 맞아도 폴더가 아니거나 링크면 사람이 본다.
 mv "$IG/frontend/dist" "$T/ign-dist" || setup_fail "ignored dist 옮기기"
 printf 'x\n' > "$IG/frontend/dist"
 run "$R" "$S/ignored-check.sh" "$IG"
