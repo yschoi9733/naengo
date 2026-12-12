@@ -1,8 +1,7 @@
 #!/bin/bash
 # git worktree remove 가 함께 지울 무시 대상 파일 중 지워도 되는 것으로 치지 않는 것(아래 목록 밖)을 찾는다. 아무것도 지우지 않는다.
-# remove 는 추적 안 된 파일이 있으면 거부하지만 .gitignore 대상은 묻지 않고 디렉터리째 지운다. 이 레포의
-# 무시 대상에는 비밀 값 파일(.env·.env.*·application-local.*·frontend 의 *.local)·수집한 데이터(ai/data/·맨 위 /data/)·편집기 설정(.vscode/)·
-# 로그(frontend/logs/·*.log)처럼 다른 곳에 없을 수 있는 것이 들어 있다.
+# remove 는 추적 안 된 파일이 있으면 거부하지만 .gitignore 대상은 묻지 않고 디렉터리째 지운다. 무시 대상에는 비밀 값
+# 파일(.env)·편집기 설정(.vscode/)처럼 다른 곳에 없을 수 있는 것이 들어 있다.
 #
 # 사용: ignored-check.sh <워크트리 경로>
 #   다른 스크립트와 달리 cwd 가 아니라 인자로 받은 워크트리 안에서 git 을 부른다 — 보는 것이 그 워크트리의
@@ -16,18 +15,9 @@
 #   KEEP          그 밖의 무시 대상이 있다. keep <워크트리 기준 상대경로> 줄(최대 20줄), 20개를 넘으면
 #                 keep-more 20+ 줄이 붙는다
 #
-# 지워도 되는 것으로 치는 것은 /issue 3단계 게이트(CLAUDE.md `빌드 / 실행` 절 — backend 의 ./gradlew build,
-# ai 의 uv run ruff·pytest, frontend 의 npm ci·npm run lint·npm test·npm run build·npm run format:check)와 IDE·하네스가
-# 만드는 자리(다시 만들 수 있다)와 /issue 가 머지 때까지만 두는 기록(아래 scratchpad 의 네 파일 — 다시 만들 수는 없다)뿐이다:
-#   - frontend/node_modules 디렉터리(npm ci 가 package-lock.json 대로 통째로 다시 만든다. 개발 서버·Vitest 의 캐시
-#     node_modules/.vite·타입 검사의 node_modules/.tmp 도 그 안이다)
-#   - frontend/dist 디렉터리(게이트의 npm run build 가 만든다. vite build 는 빌드마다 dist 를 비우고 다시 쓰는 산출물
-#     자리라 사람이 무엇을 둘 곳이 아니다)
-#   - backend/build·backend/.gradle 디렉터리(./gradlew build 가 만드는 산출물과 Gradle 의 프로젝트 캐시)
-#   - ai/.venv 디렉터리(uv run 이 uv.lock 대로 만든다)와 ai/.pytest_cache·ai/.ruff_cache 디렉터리(pytest·ruff
-#     의 캐시), ai/ 아래 어느 깊이든 __pycache__ 디렉터리(파이썬이 import 할 때 쓰는 컴파일 캐시)
-#   이것들은 게이트가 매번 만들어서, 사람이 보게 하면 머지 정리가 매번 멈춘다. 대신 안에 손으로 둔 것(node_modules·
-#   .venv 안을 고친 디버깅 패치, dist·build 에 둔 비교용 파일)은 지켜 주지 않는다 — 남길 패치는 레포에 둔다.
+# 지워도 되는 것으로 치는 것은 아래와 ../repo/ignored.sh 머리말의 목록뿐이다. 아래는 어느 레포에나 있는 자리(IDE·하네스가
+# 다시 만들 수 있는 것)와 /issue 가 머지 때까지만 두는 기록(scratchpad 의 네 파일 — 다시 만들 수는 없다)이고, 게이트가
+# 만드는 자리는 레포마다 달라 ../repo/ignored.sh 의 repo_regenerable 이 판정한다:
 #   - .claude/settings.local.json 파일(하네스가 그 워크트리에서 받은 허용 설정을 적는다 — 잃어도 다시 묻는다)
 #   - scratchpad/issue-rounds·scratchpad/issue-rereview-rounds 파일(/issue 셀프 리뷰의 셈 기록 — SKILL.md 4단계 "셈 기록",
 #     round-count.sh. PR 이 머지될 때까지 남겨 두는 파일이라, 사람이 보게 하면 머지 정리가 매번 멈춘다. 지운 워크트리를
@@ -37,27 +27,25 @@
 #     멈춘다. 내용은 PR 본문에 옮겨 싣는 것이지만 실렸는지는 보지 않는다 — 기록의 꼴을 판정하지 않으려는 것이고, 싣지
 #     못한 라운드가 남은 채 머지된 PR 이면 그 라운드도 함께 지워진다. 지운 워크트리를 다시 붙이면 기록이 없어 SKILL.md
 #     대로 그때부터 새로 적는다)
-#   - 최상위와 backend·ai·frontend 바로 아래의 .idea 디렉터리(개발자가 PR 의 코드를 보려고 워크트리나 그 폴더를
-#     JetBrains IDE(IntelliJ IDEA·PyCharm·WebStorm)로 열면 생긴다 — IDE 가 다시 만든다). 다만 .idea 안에 팀이 남기려고 만드는 폴더(runConfigurations·inspectionProfiles·
+#   - 최상위 .idea 디렉터리(개발자가 PR 의 코드를 보려고 워크트리를 JetBrains IDE 로
+#     열면 생긴다 — IDE 가 다시 만든다). 다만 .idea 안에 팀이 남기려고 만드는 폴더(runConfigurations·inspectionProfiles·
 #     dictionaries·scopes·fileTemplates·codeStyles — 프로젝트 파일로 저장한 실행 구성·설정)나 사람이 만든 작업이
 #     남는 자리(shelf — Shelve Changes 로 치워 둔 변경, dataSources 폴더와 DB 연결 설정 파일 dataSources.xml·
 #     dataSources.local.xml)가 하나라도 있으면 사람이 본다.
 #     workspace.xml 등 나머지는 IDE 가 사용자마다 따로 두는 로컬 상태다. httpRequests 는 IDE 의 HTTP 클라이언트가 요청을
 #     한 번만 돌려도 기록(http-requests-log)을 자동으로 쌓는 자리라 로컬 상태로 친다 — 사람이 보게 하면 머지 정리가
-#     매번 멈춘다. codeStyles 는 사람이 프로젝트 코드 스타일을 바꿨을 때만 생기므로 사람이 본다. WebStorm 에서
-#     사람이 켜는 설정(File Watchers 의 watcherTasks.xml, Prettier 의 prettier.xml, 린터의 jsLinters/)은 WebStorm 이
-#     스스로도 쓰는지 재 보지 않아 이 목록에 넣지 않았다 — 넣으면 열기만 해도 정리가 매번 멈출 수 있다
+#     매번 멈춘다. codeStyles 는 사람이 프로젝트 코드 스타일을 바꿨을 때만 생기므로 사람이 본다
 #   - .DS_Store 파일(링크·디렉터리 제외 — orphan-check.sh 와 같다)
 #   - 빈 디렉터리(하네스가 워크트리 안에 빈 .claude/worktrees/ 를 만든다 — 실측)
-# 그 밖의 무시 대상은 늘 KEEP 으로 나온다 — 비밀 값 .env·frontend/.env.local, 수집한 데이터 ai/data/·맨 위 /data/, 편집기 설정 .vscode/ 안의 파일(extensions.json 밖),
-# 로그 frontend/logs/·*.log, frontend/dist-ssr/ 같은 것이다. 게이트가 늘 만든다고 실측한 자리만 이 목록에 더한다(.gitignore 에 걸려 사람이 둔 스크립트·메모가 추적
-# 밖에 숨을 수 있어서다 — 이전 리뷰에서 나온 기준이다).
-# 이름만으로 넘기지 않는다. 같은 이름이 다른 자리에 있으면 사람이 만든 것일 수 있다 — 엉뚱한 자리의 node_modules·
-# dist·.idea·.venv·__pycache__(.gitignore 가 어느 깊이든 무시한다), scratchpad/ 에 남긴 메모(이전 리뷰에서 실측).
+# 그 밖의 무시 대상은 늘 KEEP 으로 나온다. .gitignore 에 걸려 사람이 둔 스크립트·메모가 추적 밖에 숨을 수 있어서다(이전
+# 리뷰에서 나온 기준이다).
+# 이름만으로 넘기지 않는다. 같은 이름이 다른 자리에 있으면 사람이 만든 것일 수 있다 — 깊은 곳의 .idea(.gitignore 가 어느
+# 깊이든 무시한다), scratchpad/ 에 남긴 메모(이전 리뷰에서 실측).
 # 최상위 scratchpad/ 는 한 줄로만 나오므로 안을 들여다보고 하나씩 가린다(5단계가 거기 둔 PR 본문 파일은 다 쓰면
 # 지우므로, 위 셈 기록 두 파일과 라운드 기록 두 파일 밖에 남은 것은 사람이 본다).
 #
-# 종료 코드: 0 판정함 · 2 사용법 · 3 환경 실패(git 이 "레포가 아니다" 밖의 이유로 실패했다 — 소유권 문제 등)
+# 종료 코드: 0 판정함 · 2 사용법 · 3 환경 실패(git 이 "레포가 아니다" 밖의 이유로 실패했다 — 소유권 문제 등 — 또는
+#   ../repo/ignored.sh 를 불러오지 못했다)
 
 builtin unset -f -- $(builtin compgen -A function) || { echo "실패: 부른 셸에서 물려받은 함수를 지우지 못했다(lib.sh 머리말)" >&2; exit 3; }
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 3
@@ -65,6 +53,9 @@ declare -F die_usage die_env rev_parse git_err_not_repo git_err_line lower_ascii
   branch_unsafe ref_unsafe quote_c require_safe_branch head_unreadable has_non_ascii wt_dump wt_load \
   same_path_hits path_in_container print_checked_line print_path_line wt_print >/dev/null ||
   { echo "실패: lib.sh 에 판정 스크립트가 쓰는 함수가 없다 — 이 스크립트와 lib.sh 의 버전이 어긋났다(lib.sh 머리말)" >&2; exit 3; }
+# 이 레포의 판정이 없는 채로 이어 가면 빠진 줄 모르고 판정을 낸다 — 불러오지 못했거나 함수가 빠졌으면 멈춘다.
+. "$(dirname "${BASH_SOURCE[0]}")/../repo/ignored.sh" || die_env "repo/ignored.sh 를 불러오지 못했다"
+declare -F repo_regenerable >/dev/null || die_env "repo/ignored.sh 에 repo_regenerable 함수가 없다"
 
 if [ $# -ne 1 ] || [ -z "$1" ]; then
   die_usage "ignored-check.sh <워크트리 경로>"
@@ -122,7 +113,7 @@ ide_local_only() {
   return 0
 }
 
-# $1 슬래시를 뗀 상대경로. 지워도 되는 것으로 치는 자리(머리말의 목록)면 참(함수 이름은 그 목록이 다시 만들 수 있는
+# $1 슬래시를 뗀 상대경로. 지워도 되는 것으로 치는 자리(머리말과 ../repo/ignored.sh 의 목록)면 참(함수 이름은 그 목록이 다시 만들 수 있는
 # 것뿐이던 때의 것이다) — 파일·디렉터리 구분은 git 이 낸 모양이 아니라 plain_file·
 # plain_dir 가 디스크에서 본다.
 regenerable() {
@@ -134,15 +125,7 @@ regenerable() {
       ;;
   esac
   case "$q" in
-    frontend/node_modules | frontend/dist | backend/build | backend/.gradle | ai/.venv | ai/.pytest_cache | ai/.ruff_cache)
-      plain_dir "$q"
-      return
-      ;;
-    ai/*/__pycache__ | ai/__pycache__)
-      plain_dir "$q"
-      return
-      ;;
-    .idea | backend/.idea | ai/.idea | frontend/.idea)
+    .idea)
       plain_dir "$q" && ide_local_only "$q"
       return
       ;;
@@ -155,7 +138,7 @@ regenerable() {
       return
       ;;
   esac
-  return 1
+  repo_regenerable "$q"
 }
 
 # 비었는지 확실히 알 때만 참 — 읽을 수 없으면 비었다고 보지 않는다. ls 출력을 명령 치환으로 받지 않는다 — 이름이
