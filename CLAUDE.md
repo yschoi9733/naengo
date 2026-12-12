@@ -20,9 +20,8 @@
 ## 공통 규칙
 
 - 주석·문서는 한국어로 쓰고, 주석은 최소화한다 — 코드를 읽으면 알 수 있는 건 안 쓴다.
-- 예외: `.claude/skills/` 스크립트는 판정 기준과 그 근거(실측·겪은 사고)를 머리말과 판정 옆 주석에 남긴다.
 - 비밀 값(API 키·내부 토큰·로그인 토큰 서명 키·DB 비밀번호)은 환경변수로만 받는다. `.env`·`application-local.*`은 커밋하지 않는다(.gitignore에 있다).
-- 공개 레포다. 수집한 레시피 원문·사진·데이터 덤프는 커밋하지 않고 `ai/data/`(.gitignore에 있다)나 DB에만 둔다.
+- 공개 레포다. 수집한 레시피 원문·사진·데이터 덤프는 커밋하지 않고 `ai/data/`(.gitignore에 있다)나 DB에만 둔다. 개인 정보(홈 폴더 경로 등)도 커밋하거나 이슈·PR에 적지 않는다.
 
 ## 빌드 / 실행
 
@@ -30,14 +29,14 @@
 - 기본 게이트(Claude가 PR 전에 돌리는 검사)는 아래 줄 가운데 고친 파일의 경로에 해당하는 것을 돌린다. 폴더 게이트는 그 폴더에서 돌리고, 어느 줄에도 해당하지 않는 경로(`docs/`·README 등)는 게이트 없이 리뷰로 본다.
 - 기본 게이트 — `backend/`: `./gradlew build`(컴파일+테스트, Bash 제한 시간은 10분). Docker가 꺼져 DB 테스트가 SKIPPED로 끝나면 그 사실을 PR에 적고 CI 결과로 넘긴다.
 - 기본 게이트 — `ai/`(와 `compose.yaml`의 postgres): `uv run ruff format --check . && uv run ruff check . && uv run pytest`. Docker가 꺼져 DB 테스트가 SKIPPED로 끝나면 그 사실을 PR에 적고 CI 결과로 넘긴다.
-- 기본 게이트 — `frontend/`: `npm run format:check && npm run lint && npm test && npm run build`(빌드에 타입 검사가 들어 있다).
+- 기본 게이트 — `frontend/`: `npm run format:check && npm run lint && npm test && npm run build`(빌드에 타입 검사가 들어 있다). 워크트리에서는 먼저 `npm ci`를 한다.
 - 기본 게이트 — Docker(`compose.yaml`·`.env.example`, `backend/`·`ai/`의 `Dockerfile`·`.dockerignore`, `.github/workflows/docker.yml` — 이 워크플로는 아래 줄의 폴더 게이트 대신 이 줄을 따른다): 레포 맨 위에서 `.env` 없이 `docker compose --env-file .env.example build`로 이미지 빌드까지만 하고(Bash 제한 시간은 10분, 띄워 보는 확인은 CI가 맡는다), 끝나면(빌드가 실패해도) `docker compose --env-file .env.example down --rmi local backend ai`로 만든 이미지를 지운다(서비스를 적어 mysql·postgres는 내리지 않는다). Docker가 꺼져 있으면 그 사실을 PR에 적고 CI 결과로 넘긴다.
-- 기본 게이트 — `.github/workflows/`·`.claude/skills/`·`.gitignore`(어느 폴더든): 워크플로를 고쳤으면 그 워크플로가 보는 폴더의 게이트를, `.claude/skills/`나 `.gitignore`를 고쳤으면 레포 맨 위에서 `bash .claude/skills/issue/tests/run.sh`를 돌린다.
+- 기본 게이트 — `.github/workflows/`: 고친 워크플로가 보는 폴더의 게이트를 돌린다.
 
 ## Git / 협업 규칙
 
 - `main` 직접 push 금지. 흐름: **이슈 먼저** → 최신 `main`에서 `<타입>/<이슈번호>-<기능>` 브랜치 → PR 본문 첫 줄에 `Closes #<이슈번호>`.
-- 기능 작업은 `/issue <번호> naengo`로 한다(`.claude/skills/issue`). 사람은 PR을 코드 리뷰하고 머지한다.
+- 사람은 PR을 코드 리뷰하고 머지한다.
 - **Squash 머지 전용**(merge commit·rebase 비활성, 머지하면 브랜치 자동 삭제). PR 제목이 `main` 커밋의 제목이 되고 본문에는 브랜치의 커밋 메시지가 모인다. PR 제목은 커밋 컨벤션(`feat: ...`)을 따르고, 범위가 바뀌면 제목도 고친다.
 - 커밋 메시지·이슈·PR은 한국어로 쓴다. 커밋·PR 어디에도 AI 관여 표기(Co-Authored-By, Generated with 등)를 넣지 않는다.
 - PR 본문에 머지 조건·머지 담당 문장을 넣지 않는다.
@@ -50,5 +49,5 @@
 
 - 타입: `feat` · `fix` · `refactor` · `docs` · `chore` — 라벨은 이 5개. 커밋에는 필요하면 `build` · `ci` · `style` · `test` · `perf`도 쓴다.
 - 영역(폴더와 같다): `area: backend`(Spring 본 서버) · `area: ai`(Python AI 서버·수집·평가) · `area: frontend`(웹 화면)
-- 이슈·PR에는 **타입 라벨 1개**를 붙이고, 작업이 한 폴더에 분명히 속하면 그 **영역 라벨 1개**를 더 붙인다. 여러 폴더에 걸치거나(서버 사이 API 등) 폴더 밖(문서·CI·스킬) 작업은 영역 라벨 없이 둔다.
+- 이슈·PR에는 **타입 라벨 1개**를 붙이고, 작업이 한 폴더에 분명히 속하면 그 **영역 라벨 1개**를 더 붙인다. 여러 폴더에 걸치거나(서버 사이 API 등) 폴더 밖(문서·CI) 작업은 영역 라벨 없이 둔다.
 - 상태·메타 라벨: 위 타입·영역이 아닌 라벨(GitHub 기본 `bug`·`enhancement`·`question` 등).
