@@ -89,13 +89,13 @@ def ingredient_lines(recipe: dict[str, Any]) -> dict[int, str]:
     value = recipe.get("recipeIngredient")
     items = value if isinstance(value, list) else [value]
     # 한 항목에 여러 줄이 들었으면 나눠야, 그 가운데 빠진 줄을 찾을 수 있다
-    lines = [line.strip() for item in items if item is not None for line in _line_text(item).splitlines()]
+    lines = [line.strip() for item in items if item is not None for line in _lines_in(item)]
     return dict(enumerate(filter(None, lines), start=1))
 
 
-def _line_text(item: Any) -> str:
-    # 글이 아닌 재료 줄(이름과 양을 나눈 객체 등)도 빠뜨리지 않고 JSON 그대로 넘긴다
-    return item if isinstance(item, str) else json.dumps(item, ensure_ascii=False)
+def _lines_in(item: Any) -> list[str]:
+    # 글이 아닌 재료 줄(이름과 양을 나눈 객체 등)도 빠뜨리지 않고, 나누지 않은 JSON 그대로 넘긴다
+    return item.splitlines() if isinstance(item, str) else [json.dumps(item, ensure_ascii=False)]
 
 
 def instruction_content(value: Any) -> Any:

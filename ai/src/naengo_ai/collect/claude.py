@@ -16,7 +16,7 @@ from pydantic import BaseModel, ValidationError
 
 from naengo_ai.settings import REPO_ENV_FILE, HeaderSecret, LocalSettings, load_settings
 
-# 생각한 토큰도 여기에 든다. 레시피 초안 하나의 출력은 3천 토큰쯤이다
+# 생각한 토큰도 여기에 든다. 레시피 초안 하나의 출력은 천 토큰쯤이다
 MAX_TOKENS = 16000
 # 다음 요청도 똑같이 실패하는 응답: 인증 실패, 결제 문제, 권한 없음, 없는 모델, 요청 한도 초과(SDK가 알아서 다시 보낸
 # 뒤에도 풀리지 않은 것)
