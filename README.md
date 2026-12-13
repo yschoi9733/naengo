@@ -34,13 +34,13 @@
 
 ## 로컬 실행
 
-DB 비밀번호 같은 로컬 값은 레포 맨 위 `.env` 하나에 두고, docker compose, 백엔드(`./gradlew bootRun`), AI 서버의 로컬 명령(마이그레이션·수집)이 같이 읽습니다. 처음 한 번 레포 맨 위에서 만듭니다.
+DB 비밀번호 같은 로컬 값은 레포 맨 위 `.env` 하나에 두고, docker compose, 백엔드(`./gradlew bootRun`), AI 서버의 로컬 명령(마이그레이션·수집·초안 만들기·맞추기)이 같이 읽습니다. 처음 한 번 레포 맨 위에서 만듭니다.
 
 ```bash
 [ -f .env ] || cp .env.example .env   # 이미 있으면 덮어쓰지 않는다
 ```
 
-> `.env`를 이미 만들어 두었다면 `.env.example`에 새로 생긴 `INTERNAL_API_TOKEN`과 `POSTGRES_PASSWORD` 줄을 `.env`에 옮겨 적습니다. 둘 중 하나라도 없으면 docker compose 명령이 모두 멈추고, 그 값을 쓰지 않는 서비스만 띄울 때(`docker compose up -d --wait mysql` 등)도 같습니다. 또 `INTERNAL_API_TOKEN`이 없으면 백엔드가 뜨지 않고, `POSTGRES_PASSWORD`가 없으면 AI 서버의 마이그레이션·수집 명령이 멈춥니다.
+> `.env`를 이미 만들어 두었다면 `.env.example`에 새로 생긴 `INTERNAL_API_TOKEN`과 `POSTGRES_PASSWORD` 줄을 `.env`에 옮겨 적습니다. 둘 중 하나라도 없으면 docker compose 명령이 모두 멈추고, 그 값을 쓰지 않는 서비스만 띄울 때(`docker compose up -d --wait mysql` 등)도 같습니다. 또 `INTERNAL_API_TOKEN`이 없으면 백엔드가 뜨지 않고 AI 서버의 맞추기 명령이 멈추며, `POSTGRES_PASSWORD`가 없으면 AI 서버의 로컬 명령이 모두 멈춥니다.
 
 > 예전 안내대로 `backend/.env`를 만들어 두었다면, 이제 그 파일을 읽는 곳이 없고, 읽지 않는다는 오류도 나지 않습니다. 레포 맨 위로 옮깁니다(`mv backend/.env .env`, 맨 위 `.env`가 이미 있으면 값을 옮겨 적고 `backend/.env`는 지웁니다). 예전처럼 `backend/`에서 `docker compose up -d --wait`를 치면 위 폴더의 compose.yaml을 찾아 모든 서비스를 띄우니(backend 컨테이너가 8080을 잡아 bootRun이 뜨지 않습니다), DB만 띄울 때는 아래처럼 `mysql postgres`를 붙입니다.
 
@@ -95,6 +95,30 @@ docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB
 DELETE FROM raw_recipe_pages WHERE status <> 'extracted' AND url IN ('<주소 1>', '<주소 2>');
 SQL
 ```
+
+레시피 초안 만들기와 재료 맞추기. 수집한 레시피를 Claude API로 정리해, 사람이 검수할 초안을 만듭니다. 먼저 Claude API 자격 증명을 준비합니다. 둘 가운데 하나를 고릅니다.
+
+- 로그인: [`ant`](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)를 설치하고(macOS는 `brew install anthropics/tap/ant`) `ant auth login`으로 로그인합니다. `.env`의 `ANTHROPIC_API_KEY`는 비워 둡니다.
+- API 키: `.env`의 `ANTHROPIC_API_KEY`에 키를 적습니다. 로그인도 되어 있으면 키를 씁니다.
+
+수집할 때처럼 Postgres를 띄우고 마이그레이션을 올린 뒤 레포 맨 위에서 시작합니다.
+
+```bash
+cd ai
+uv run python -m naengo_ai.collect.draft --limit 20
+```
+
+초안이 없는 레시피를 20개까지 무작위로 골라 하나씩 Claude에 보내고, 받은 초안을 Postgres에 저장합니다. 비용은 레시피 하나에 입력 4천, 출력 3천 토큰으로 어림하면 300개에 약 23달러입니다. 재료 줄이 없는 레시피는 보내지 않고 건너뛰며, 20개에 세지 않습니다. 실패한 레시피는 20개에 세고 저장하지 않아서, 명령을 다시 치면 다시 뽑힐 수 있습니다. 모델은 환경변수 `DRAFT_MODEL`로 바꿉니다(기본 `claude-opus-5-5`, effort 설정과 구조화 출력을 지원하는 모델이어야 합니다).
+
+맞추기는 백엔드에서 재료 표준 사전과 알레르기 코드 목록을 받아 오니, 백엔드를 먼저 띄웁니다(주소가 http://localhost:8080이 아니면 환경변수 `BACKEND_URL`에 적습니다).
+
+```bash
+uv run python -m naengo_ai.collect.match
+```
+
+모든 초안의 재료를 지금 사전에 맞춰 봅니다. 사전에서 찾지 못한 이름은 Claude에게 물어, 이미 있는 재료의 다른 이름인지 새 재료인지 제안을 받아 저장합니다. 제안을 받은 이름은 다시 묻지 않습니다. 공백이나 대소문자만 다른 이름이 사전의 서로 다른 재료에 있으면 어느 쪽인지 알 수 없어서, 맞추지도 묻지도 않고 경고를 남깁니다. 이때는 사전을 고칩니다. 제안은 사람이 확인한 뒤에 사전에 넣는 것이라, 이 명령은 사전을 고치지 않습니다. 사전이 비어 있는 동안은 모든 이름이 맞추지 못한 이름으로 나옵니다.
+
+두 명령 모두 끝나면 수를 출력하고, 실패가 있었거나 도중에 멈췄으면 0이 아닌 종료 코드로 끝납니다. 자격 증명·결제·권한 문제나 요청 한도 초과처럼 다음 요청도 실패할 오류를 만나거나, 서버 오류나 연결 실패, 거절 등으로 요청이 10번 연달아 실패하면 더 보내지 않고 멈춥니다.
 
 ### 한 번에 띄울 때: backend·ai·MySQL·Postgres를 Docker로
 

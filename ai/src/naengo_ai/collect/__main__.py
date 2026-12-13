@@ -4,8 +4,8 @@ import logging
 import sys
 
 from sqlalchemy.exc import DBAPIError
-from sqlalchemy.ext.asyncio import create_async_engine
 
+from naengo_ai.collect.cli import positive_int
 from naengo_ai.collect.collector import collect
 from naengo_ai.collect.http import (
     DEFAULT_MAX_DELAY_SECONDS,
@@ -17,16 +17,10 @@ from naengo_ai.collect.http import (
 )
 from naengo_ai.collect.sites import SITES
 from naengo_ai.collect.store import PostgresPageStore
-from naengo_ai.db import DatabaseSettings, DatabaseSettingsError, load_database_settings
+from naengo_ai.db import DatabaseSettings, load_database_settings, new_engine
+from naengo_ai.settings import SettingsError
 
 logger = logging.getLogger(__name__)
-
-
-def _positive_int(value: str) -> int:
-    number = int(value)
-    if number < 1:
-        raise argparse.ArgumentTypeError(f"1 이상이어야 한다: {value}")
-    return number
 
 
 def _delay(value: str) -> float:
@@ -44,11 +38,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("site", choices=sorted(SITES), help="출처 사이트")
     parser.add_argument(
         "--limit",
-        type=_positive_int,
+        type=positive_int,
         required=True,
         help="새로 저장할 최대 줄 수(구조 정보가 없던 페이지와 404·410이었던 페이지도 센다)",
     )
-    parser.add_argument("--start-page", type=_positive_int, default=1, help="레시피 목록을 몇째 장부터 볼지(기본 1)")
+    parser.add_argument("--start-page", type=positive_int, default=1, help="레시피 목록을 몇째 장부터 볼지(기본 1)")
     parser.add_argument("--min-delay", type=_delay, default=MIN_DELAY_SECONDS, help="요청 사이 최소 간격(초, 기본 1)")
     parser.add_argument("--max-delay", type=_delay, help="요청 사이 최대 간격(초, 기본 2와 --min-delay 가운데 큰 값)")
     args = parser.parse_args(argv)
@@ -60,8 +54,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 async def run(args: argparse.Namespace, settings: DatabaseSettings) -> int:
-    # 쉬는 사이 끊긴 연결은 다시 맺고, 오류에 레시피 원문(SQL 값)을 찍지 않는다
-    engine = create_async_engine(settings.url(), pool_pre_ping=True, hide_parameters=True)
+    engine = new_engine(settings)
     try:
         store = PostgresPageStore(engine)
         try:
@@ -99,7 +92,7 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     try:
         settings = load_database_settings()
-    except DatabaseSettingsError as e:
+    except SettingsError as e:
         print(e, file=sys.stderr)
         return 1
     try:

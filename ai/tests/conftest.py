@@ -62,6 +62,12 @@ def migration_config(postgres_url: URL) -> Config:
     return alembic_config(postgres_url)
 
 
+@pytest.fixture(autouse=True)
+def in_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    """초안을 만들 원본과 제안받을 이름을 섞지 않고, 모은 순서대로 고르게 한다."""
+    monkeypatch.setattr("random.shuffle", lambda items: None)
+
+
 @pytest.fixture
 async def engine(postgres_url: URL) -> AsyncIterator[AsyncEngine]:
     engine = create_async_engine(postgres_url)
@@ -69,5 +75,5 @@ async def engine(postgres_url: URL) -> AsyncIterator[AsyncEngine]:
         yield engine
     finally:
         async with engine.begin() as connection:
-            await connection.execute(text("TRUNCATE raw_recipe_pages"))
+            await connection.execute(text("TRUNCATE raw_recipe_pages, recipe_drafts, unmatched_names"))
         await engine.dispose()
