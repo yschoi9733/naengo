@@ -60,6 +60,8 @@ tasks.named('jar') {
 
 tasks.named('test') {
 	useJUnitPlatform()
+	// 서버 시간대(UTC)도 Clock의 시간대(서울)도 아닌 곳에서 돌려, 시각이 UTC로 저장되지 않거나 Clock 대신 JVM 시간대를 쓴 코드가 드러나게 한다
+	systemProperty 'user.timezone', 'America/New_York'
 	testLogging {
 		events 'passed', 'skipped', 'failed'   // CI 로그에서 DB 테스트가 돌았는지(건너뛰었는지) 보이게
 	}
