@@ -2,6 +2,7 @@ package com.naengo.recipe;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import java.text.Normalizer;
 import java.time.Instant;
@@ -25,6 +26,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -371,6 +373,18 @@ class InternalRecipeApiTests {
 	}
 
 	@Test
+	void 재료_행_잠금을_기다리다_시간을_넘기면_409로_바꾸지_않는다() {
+		serviceTransaction().executeWithoutResult(status -> {
+			jdbc.queryForList("select id from ingredient where id = ? for update", garlic);
+			assertThat(CompletableFuture.supplyAsync(() -> catchThrowable(() -> registerWaitingOneSecondForLocks())))
+				.succeedsWithin(10, TimeUnit.SECONDS)
+				.isInstanceOf(CannotAcquireLockException.class);
+		});
+
+		assertThat(count("recipe")).isZero();
+	}
+
+	@Test
 	void 시각은_서버_시간대와_상관없이_UTC로_저장한다() {
 		recipeRepository
 			.saveAndFlush(Recipe.create(SOURCE, "1", content("시각", 1), NOW));
@@ -387,6 +401,19 @@ class InternalRecipeApiTests {
 		TransactionTemplate transaction = new TransactionTemplate(transactionManager);
 		transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
 		return transaction;
+	}
+
+	// 같은 연결을 다른 테스트가 다시 쓰므로 줄인 잠금 대기 시간을 끝나면 되돌린다
+	private void registerWaitingOneSecondForLocks() {
+		serviceTransaction().executeWithoutResult(status -> {
+			jdbc.execute("set session innodb_lock_wait_timeout = 1");
+			try {
+				recipeService.register(SOURCE, "1", content("나중", 1));
+			}
+			finally {
+				jdbc.execute("set session innodb_lock_wait_timeout = default");
+			}
+		});
 	}
 
 	private RecipeContent content(String prefix, int lines) {

@@ -38,10 +38,9 @@ public final class ConcurrentSave {
 		}
 	}
 
-	// MySQL 교착은 오류 코드 1213, SQLState 40001이다
+	// MySQL 교착은 오류 코드 1213이다. SQLState(40001)는 드라이버가 잠금 대기 시간 초과(1205)에도 붙여서 보지 않는다
 	private static boolean isDeadlock(PessimisticLockingFailureException ex) {
-		return NestedExceptionUtils.getMostSpecificCause(ex) instanceof SQLException sql
-				&& (sql.getErrorCode() == 1213 || "40001".equals(sql.getSQLState()));
+		return NestedExceptionUtils.getMostSpecificCause(ex) instanceof SQLException sql && sql.getErrorCode() == 1213;
 	}
 
 	private static boolean isUniqueViolation(DataIntegrityViolationException ex) {

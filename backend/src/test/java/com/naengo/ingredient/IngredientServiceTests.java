@@ -55,8 +55,8 @@ class IngredientServiceTests {
 	@Test
 	void 교착이_아닌_잠금_실패는_그대로_던진다() {
 		given(ingredientRepository.findUsedNames(any())).willReturn(List.of());
-		given(ingredientRepository.saveAndFlush(any())).willThrow(new PessimisticLockingFailureException("대기 시간 초과",
-				new SQLException("Lock wait timeout exceeded", "HY000", 1205)));
+		given(ingredientRepository.saveAndFlush(any())).willThrow(new CannotAcquireLockException("대기 시간 초과",
+				new SQLException("Lock wait timeout exceeded; try restarting transaction", "40001", 1205)));
 
 		assertThatThrownBy(() -> ingredientService.create(new CreateIngredientRequest("대파", null, List.of())))
 			.isInstanceOf(PessimisticLockingFailureException.class);
