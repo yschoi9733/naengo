@@ -3,6 +3,7 @@ package com.naengo.recipe;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.text.Normalizer;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collections;
@@ -202,8 +203,10 @@ class InternalRecipeApiTests {
 				Arguments.of(with("servings", 0), "인분은 1 이상으로 적어 주세요."),
 				Arguments.of(with("cookMinutes", -1), "조리 시간은 1분 이상으로 적어 주세요."),
 				Arguments.of(with("sourceUrl", null), "출처 주소를 적어 주세요."),
+				Arguments.of(with("sourceUrl", ""), "출처 주소를 적어 주세요."),
+				Arguments.of(with("sourceUrl", NBSP), "출처 주소를 적어 주세요."),
 				Arguments.of(with("sourceUrl", "javascript:alert(1)"), "출처 주소는 http나 https 주소로 적어 주세요."),
-				Arguments.of(with("sourceUrl", "https://example.com/1" + NBSP), "출처 주소는 http나 https 주소로 적어 주세요."),
+				Arguments.of(with("sourceUrl", "https://example.com/" + NBSP + "1"), "출처 주소는 http나 https 주소로 적어 주세요."),
 				Arguments.of(with("sourceUrl", "https://"), "출처 주소는 http나 https 주소로 적어 주세요."),
 				Arguments.of(with("sourceUrl", "https://:80"), "출처 주소는 http나 https 주소로 적어 주세요."),
 				Arguments.of(with("sourceUrl", "https://example.com/" + "a".repeat(981)), "출처 주소는 1000자 이하로 적어 주세요."),
@@ -238,16 +241,27 @@ class InternalRecipeApiTests {
 	}
 
 	@Test
-	void 앞뒤의_보이지_않는_공백은_빼고_저장하고_공백뿐인_양은_없는_것으로_본다() {
+	void 앞뒤의_보이지_않는_글자는_빼고_저장하고_공백뿐인_양은_없는_것으로_본다() {
 		Map<String, Object> line = Map.of("ingredientId", garlic, "name", NBSP + "다진 마늘", "amount", NBSP);
 
 		assertThat(put(URI,
-				body(Map.of("name", "마늘볶음" + NBSP, "ingredients", List.of(line), "steps", List.of("볶는다." + NBSP)))))
+				body(Map.of("name", "마늘볶음" + NBSP, "sourceUrl", "https://example.com/1" + NBSP + "\n", "ingredients",
+						List.of(line), "steps", List.of("볶는다." + NBSP)))))
 			.hasStatus(HttpStatus.CREATED);
 
 		assertThat(jdbc.queryForObject("select name from recipe", String.class)).isEqualTo("마늘볶음");
+		assertThat(jdbc.queryForObject("select source_url from recipe", String.class)).isEqualTo("https://example.com/1");
 		assertThat(ingredientLines()).containsExactly(new RecipeIngredient(garlic, "다진 마늘", null));
 		assertThat(steps()).containsExactly("볶는다.");
+	}
+
+	@Test
+	void 출처_주소는_유니코드_조합을_바꾸지_않고_저장한다() {
+		String url = "https://example.com/" + Normalizer.normalize("김치찌개", Normalizer.Form.NFD);
+
+		assertThat(put(URI, body(Map.of("sourceUrl", url)))).hasStatus(HttpStatus.CREATED);
+
+		assertThat(jdbc.queryForObject("select source_url from recipe", String.class)).isEqualTo(url);
 	}
 
 	@Test

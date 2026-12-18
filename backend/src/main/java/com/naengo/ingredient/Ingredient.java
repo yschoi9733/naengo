@@ -50,7 +50,7 @@ public class Ingredient {
 
 	// 표준 이름까지 담는다. 이름이 모든 재료를 통틀어 겹치지 않는 것은 이 테이블의 기본 키(name)가 지킨다.
 	// 정렬해 두어 이름 행을 늘 같은 순서로 넣는다 — 이름이 겹치는 두 요청이 행을 서로 반대 순서로 잠가 교착하지 않게 한다.
-	// 그 밖의 교착(먼저 넣은 요청이 롤백된 뒤 기다리던 요청끼리)은 IngredientService가 409로 바꾼다
+	// 그 밖의 교착(먼저 넣은 요청이 롤백된 뒤 기다리던 요청끼리)은 저장할 때 ConcurrentSave가 409로 바꾼다
 	@ElementCollection
 	@SortNatural
 	@CollectionTable(name = "ingredient_name", joinColumns = @JoinColumn(name = "ingredient_id"))
@@ -83,12 +83,12 @@ public class Ingredient {
 	}
 
 	/**
-	 * 앞뒤 공백만 뺀다. 가운데 공백이나 표기 차이("대 파")를 맞추는 일은 AI 서버가 한다. 같은 글자가 다른 유니코드 조합(NFD)으로
-	 * 들어와 이름 겹침 확인을 비켜 가지 않게 NFC로 맞춘다.
+	 * 가운데 공백이나 표기 차이("대 파")를 맞추는 일은 AI 서버가 한다. 같은 글자가 다른 유니코드 조합(NFD)으로 들어와 이름 겹침
+	 * 확인을 비켜 가지 않게 NFC로 맞춘다.
 	 */
 	public static String normalizeName(String raw) {
 		String name = CleanText.of(raw);
-		if (name.isEmpty()) {
+		if (name == null || name.isEmpty()) {
 			throw new InvalidRequestException("재료 이름이 비어 있습니다.");
 		}
 		// 짝 없는 서러게이트(JSON의 "\uD800" 등)는 DB에 다른 글자(?)로 들어가 다른 이름과 겹쳐 보이므로 받지 않는다

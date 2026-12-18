@@ -24,7 +24,7 @@ public final class ConcurrentSave {
 			save.run();
 		}
 		catch (PessimisticLockingFailureException ex) {
-			// 잠금 대기 시간 초과처럼 값 겹침과 상관없을 수 있는 잠금 실패는 그대로 던진다
+			// 잠금 대기 시간 초과처럼 값 겹침과 상관없을 수 있는 잠금 실패는 409로 바꾸지 않는다
 			if (isDeadlock(ex)) {
 				throw new ConflictException(message);
 			}

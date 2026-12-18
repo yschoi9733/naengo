@@ -25,11 +25,11 @@ public class RecipeService {
 
 	private final Clock clock;
 
-	/**
-	 * 같은 레시피를 바꾸는 요청 둘이 겹쳐 재료 줄과 단계가 섞이지 않게 레시피 행을 잠그고 바꾼다. READ_COMMITTED로 두는 이유는 둘이다.
-	 * MySQL 기본값(REPEATABLE_READ)에서는 잠금을 기다린 요청이 기다리기 전의 재료 줄을 읽어 잘못 바꾸고, 없는 레시피를 잠그며 읽을 때
-	 * 그 둘레까지 잠가 서로 다른 레시피를 처음 넣는 요청끼리 교착할 수 있다.
-	 */
+	// 격리 수준을 MySQL 기본값(REPEATABLE_READ)이 아니라 READ_COMMITTED로 둔다. 기본값에서는 두 문제가 생긴다.
+	// 1. 같은 레시피를 등록하는 요청 A와 B가 겹치면, B는 A가 끝나길 기다렸다가 읽는데도
+	//    A가 저장하기 전의 재료 줄과 단계를 본다(잠그기 전에 찍힌 스냅숏).
+	//    그 낡은 내용을 기준으로 고치니 내용이 섞이거나 저장이 실패한다.
+	// 2. 서로 다른 레시피를 처음 넣는 요청끼리 갭 잠금으로 교착할 수 있다.
 	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public RegisteredRecipe register(String source, String sourceRecipeId, RecipeContent content) {
 		rejectUnknownIngredients(content.ingredients());

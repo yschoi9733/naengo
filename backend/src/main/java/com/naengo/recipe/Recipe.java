@@ -20,8 +20,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * 레시피 원본. 채팅 답의 레시피 카드와 상세 화면이 읽는 정본이다. 출처 사이트(source)와 그 사이트의 레시피 번호(sourceRecipeId)로
- * 가리키고, 둘은 바뀌지 않는다.
+ * 레시피 원본. 채팅 답의 레시피 카드와 상세 화면이 읽는 정본이다. 출처 사이트(source)와 그 사이트의 레시피 번호(sourceRecipeId)가
+ * 같으면 같은 레시피다.
  */
 @Entity
 @Getter

@@ -44,6 +44,9 @@ public record RegisterRecipeRequest(
 
 	public RegisterRecipeRequest {
 		name = CleanText.of(name);
+		// 빈 주소도 없는 주소로 보고 '적어 주세요' 문구를 돌려준다
+		String cleanUrl = CleanText.strip(sourceUrl);
+		sourceUrl = "".equals(cleanUrl) ? null : cleanUrl;
 		steps = steps == null ? null : steps.stream().map(CleanText::of).toList();
 	}
 
@@ -59,7 +62,7 @@ public record RegisterRecipeRequest(
 
 		public IngredientLine {
 			name = CleanText.of(name);
-			// 양이 없다는 표시를 null 하나로 맞춘다
+			// 다시 보낸 요청에서 ""와 null이 다른 내용으로 보이지 않게, 양이 없다는 표시를 null 하나로 맞춘다
 			String cleanAmount = CleanText.of(amount);
 			amount = "".equals(cleanAmount) ? null : cleanAmount;
 		}

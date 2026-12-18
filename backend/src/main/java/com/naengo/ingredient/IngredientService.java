@@ -28,7 +28,6 @@ public class IngredientService {
 		return ingredientRepository.findAllByOrderByIdAsc().stream().map(IngredientResponse::from).toList();
 	}
 
-	/** 사전에 없는 재료 id를 작은 순서로 돌려준다. */
 	public List<Long> findUnknownIds(Collection<Long> ids) {
 		SortedSet<Long> unknown = new TreeSet<>(ids);
 		unknown.removeAll(ingredientRepository.findExistingIds(ids));
