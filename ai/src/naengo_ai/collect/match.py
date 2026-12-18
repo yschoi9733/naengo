@@ -193,6 +193,9 @@ async def match_drafts(store: DraftStore, backend: BackendClient, claude: Claude
                     message=names_message(names, suggested, dictionary),
                     output=NameAnswers,
                     check=partial(none_accepted, batch=batch, dictionary=dictionary),
+                    # 여러 이름을 함께 물어 받은 답을 쓸 수 없으면 나눠서 다시 묻는다. 그 사이 실패가 쌓여 멈추지 않게,
+                    # 이름 하나를 물었을 때만 연달아 실패한 수에 넣는다
+                    count_bad_answer=len(batch) == 1,
                 )
             except ClaudeUnavailable as e:
                 logger.error("더 부르지 않고 멈춘다: %s (%s)", names, e)

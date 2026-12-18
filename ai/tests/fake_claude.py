@@ -55,7 +55,7 @@ class FakeClaude:
 
     def client(self, settings: ClaudeSettings | None = None) -> Claude:
         return Claude(
-            settings or ClaudeSettings(anthropic_api_key=SecretStr("fake-key"), draft_model=MODEL),
+            settings or ClaudeSettings(anthropic_api_key=SecretStr("fake-key"), claude_model=MODEL),
             http_client=DefaultAsyncHttpxClient(transport=httpx2.MockTransport(self._handle)),
             max_retries=0,
         )

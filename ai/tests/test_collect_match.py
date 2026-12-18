@@ -175,14 +175,29 @@ async def test_실패한_묶음은_반으로_나눠_다시_묻고_하나만_남�
     assert sorted(await saved(engine)) == ["가짜넷", "가짜셋", "가짜하나"]
 
 
-async def test_서버_오류로_답을_못_받은_묶음은_나누지_않고_실패로_센다(engine: AsyncEngine, monkeypatch):
+@pytest.mark.parametrize("status", [529, 400, 413])
+async def test_답을_못_받은_묶음은_나누지_않고_실패로_센다(status, engine: AsyncEngine, monkeypatch):
     monkeypatch.setattr(match_module, "NAMES_PER_REQUEST", 2)
     await add_draft(engine, "101", "가짜하나", "가짜둘", "가짜셋")
-    fake = FakeClaude(claude_error(529), suggestions(new("가짜셋")))
+    fake = FakeClaude(claude_error(status), suggestions(new("가짜셋")))
 
     result = await match(engine, FakeBackend(), fake)
 
     assert result == MatchResult(drafts=1, unmatched=3, suggested=1, failed=2)
+
+
+async def test_나눠_다시_묻는_사이의_실패로는_멈추지_않는다(engine: AsyncEngine, monkeypatch):
+    monkeypatch.setattr(match_module, "NAMES_PER_REQUEST", 16)
+    names = [f"가짜{number:02}" for number in range(1, 17)]
+    await add_draft(engine, "101", *names)
+    refusal = claude_message(None, stop_reason="refusal")
+    # 앞 8개는 늘 거절된다. 16개 묶음부터 하나씩 남을 때까지 나눠 묻는 동안 거절이 16번 이어진다
+    fake = FakeClaude(*[refusal] * 16, suggestions(*(new(name) for name in names[8:])))
+
+    result = await match(engine, FakeBackend(), fake)
+
+    assert result == MatchResult(drafts=1, unmatched=16, suggested=8, failed=8)
+    assert fake.messages[-1]["names"] == names[8:]
 
 
 async def test_쓸_수_있는_제안이_하나도_없는_묶음은_나눠_다시_묻는다(engine: AsyncEngine):

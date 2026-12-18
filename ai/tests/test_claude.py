@@ -36,7 +36,7 @@ async def test_정한_모양으로_답을_받고_답한_모델을_함께_낸다(
 async def test_모델은_설정으로_바꾼다():
     fake = FakeClaude(claude_message({"name": "가짜", "count": 2}))
 
-    await ask(fake, ClaudeSettings(anthropic_api_key="fake-key", draft_model="claude-sonnet-5-5"))
+    await ask(fake, ClaudeSettings(anthropic_api_key="fake-key", claude_model="claude-sonnet-5-5"))
 
     assert fake.requests[0]["model"] == "claude-sonnet-5-5"
 
@@ -97,11 +97,51 @@ async def test_확인에_걸린_답은_ClaudeFailed이고_연달아_실패한_�
             await claude.ask(system="", message="", output=Toy)
 
 
-@pytest.mark.parametrize(("status", "expected"), [(400, False), (413, False), (408, True), (409, True), (529, True)])
-async def test_잠깐의_서버_오류는_ClaudeNoAnswer로_구분한다(status, expected):
+@pytest.mark.parametrize(
+    ("reply", "expected"),
+    [
+        (claude_error(400), True),
+        (claude_error(413), True),
+        (claude_error(408), True),
+        (claude_error(409), True),
+        (claude_error(529), True),
+        (httpx2.ConnectError("가짜 연결 실패"), True),
+        (claude_message(None, stop_reason="refusal"), False),
+        (claude_message({"name": "가짜"}), False),
+    ],
+    ids=["400", "413", "408", "409", "529", "연결 실패", "거절", "모양이 다른 응답"],
+)
+async def test_답을_받지_못한_실패는_ClaudeNoAnswer로_받은_답을_못_쓰는_실패와_구분한다(reply, expected):
     with pytest.raises(ClaudeFailed) as raised:
-        await ask(FakeClaude(claude_error(status)))
+        await ask(FakeClaude(reply))
     assert isinstance(raised.value, ClaudeNoAnswer) is expected
+
+
+async def test_count_bad_answer가_False면_받은_답을_못_쓴_실패만_연달아_실패한_수에_넣지_않는다():
+    refusal = claude_message(None, stop_reason="refusal")
+    fake = FakeClaude(*[refusal] * 12, *[claude_error(529)] * 10)
+    async with fake.client() as claude:
+        for _ in range(12):
+            with pytest.raises(ClaudeFailed, match="거절"):
+                await claude.ask(system="", message="", output=Toy, count_bad_answer=False)
+        for _ in range(10):
+            with pytest.raises(ClaudeNoAnswer):
+                await claude.ask(system="", message="", output=Toy, count_bad_answer=False)
+        with pytest.raises(ClaudeUnavailable, match="10번 연달아"):
+            await claude.ask(system="", message="", output=Toy)
+
+
+async def test_부르다_난_예상하지_못한_오류는_어디서_났는지_로그에_남긴다(monkeypatch, caplog):
+    async def broken(*args: object, **kwargs: object) -> None:
+        raise TypeError("가짜 인자 오류")
+
+    monkeypatch.setattr("anthropic.resources.beta.messages.AsyncMessages.parse", broken)
+
+    with pytest.raises(ClaudeNoAnswer, match="가짜 인자 오류"):
+        await ask(FakeClaude())
+    [record] = [record for record in caplog.records if record.name == "naengo_ai.collect.claude"]
+    assert record.exc_info is not None
+    assert record.exc_info[0] is TypeError
 
 
 async def test_모양이_다른_응답의_글을_오류에_옮기지_않는다():
