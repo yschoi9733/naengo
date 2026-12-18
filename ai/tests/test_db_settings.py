@@ -6,7 +6,8 @@ from alembic import command
 from alembic.config import Config
 
 from naengo_ai import db
-from naengo_ai.db import REPO_ENV_FILE, DatabaseSettingsError, load_database_settings
+from naengo_ai.db import load_database_settings
+from naengo_ai.settings import REPO_ENV_FILE, SettingsError
 
 POSTGRES_ENV = ("POSTGRES_HOST", "POSTGRES_PORT", "POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD")
 
@@ -51,13 +52,13 @@ def test_환경변수가_env_파일보다_앞선다(env_file, monkeypatch):
 
 
 def test_비밀번호가_없으면_알아볼_수_있는_오류를_낸다(tmp_path):
-    with pytest.raises(DatabaseSettingsError, match="POSTGRES_PASSWORD"):
+    with pytest.raises(SettingsError, match="POSTGRES_PASSWORD"):
         load_database_settings(tmp_path / "없는.env")
 
 
 def test_비밀번호가_없으면_마이그레이션은_트레이스백_없이_안내만_내고_끝난다(monkeypatch):
     def missing() -> None:
-        raise DatabaseSettingsError("가짜: POSTGRES_PASSWORD가 없다")
+        raise SettingsError("가짜: POSTGRES_PASSWORD가 없다")
 
     monkeypatch.setattr(db, "load_database_settings", missing)
     config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
@@ -80,7 +81,7 @@ def test_설정_오류에_env_파일의_다른_비밀_값이_나오지_않는다
     path = tmp_path / ".env"
     path.write_text("DB_PASSWORD=mysql-secret\nJWT_KEY=jwt-secret\nPOSTGRES_PORT=port-secret\n")
 
-    with pytest.raises(DatabaseSettingsError) as raised:
+    with pytest.raises(SettingsError) as raised:
         load_database_settings(path)
 
     trace = "".join(traceback.format_exception(raised.value))

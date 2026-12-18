@@ -112,3 +112,7 @@ def test_마이그레이션을_내렸다가_다시_올릴_수_있다(postgres_ur
         # 여기서 실패해도 뒤 DB 테스트가 테이블 없이 줄줄이 실패하지 않게 꼭 다시 올린다
         command.upgrade(config, "head")
     assert asyncio.run(table_exists(postgres_url))
+
+
+def test_모델과_마이그레이션이_같은_테이블을_적는다(migration_config: Config):
+    command.check(migration_config)
