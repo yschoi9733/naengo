@@ -277,10 +277,12 @@ class InternalRecipeApiTests {
 	}
 
 	@Test
-	void 주소에_든_출처_사이트와_레시피_번호가_비었거나_상한을_넘으면_400() {
+	void 주소에_든_출처_사이트와_레시피_번호가_받지_않는_값이면_400() {
 		assertBadRequest("/internal/v1/sources/ /recipes/1", body(Map.of()), "출처 사이트는 영문, 숫자, 기호(. _ ~ -)로 적어 주세요.");
 		assertBadRequest("/internal/v1/sources/" + "s".repeat(51) + "/recipes/1", body(Map.of()),
 				"출처 사이트는 50자 이하로 적어 주세요.");
+		assertBadRequest("/internal/v1/sources/" + "🧄".repeat(26) + "/recipes/1", body(Map.of()),
+				"출처 사이트는 영문, 숫자, 기호(. _ ~ -)로 적어 주세요.");
 		assertBadRequest("/internal/v1/sources/10000recipe/recipes/ ", body(Map.of()),
 				"출처 사이트의 레시피 번호는 영문, 숫자, 기호(. _ ~ -)로 적어 주세요.");
 		assertBadRequest("/internal/v1/sources/10000recipe/recipes/1234567" + NBSP, body(Map.of()),

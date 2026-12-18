@@ -2,8 +2,8 @@ package com.naengo.recipe;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.Size;
 
+import org.hibernate.validator.constraints.CodePointLength;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -32,10 +32,10 @@ class InternalRecipeController {
 	@PutMapping("/{sourceRecipeId}")
 	ResponseEntity<RecipeIdResponse> register(
 			@PathVariable @Pattern(regexp = URL_SAFE, message = "출처 사이트는 영문, 숫자, 기호(. _ ~ -)로 적어 주세요.")
-			@Size(max = Recipe.MAX_SOURCE_LENGTH, message = "출처 사이트는 {max}자 이하로 적어 주세요.") String source,
+			@CodePointLength(max = Recipe.MAX_SOURCE_LENGTH, message = "출처 사이트는 {max}자 이하로 적어 주세요.") String source,
 			@PathVariable
 			@Pattern(regexp = URL_SAFE, message = "출처 사이트의 레시피 번호는 영문, 숫자, 기호(. _ ~ -)로 적어 주세요.")
-			@Size(max = Recipe.MAX_SOURCE_RECIPE_ID_LENGTH,
+			@CodePointLength(max = Recipe.MAX_SOURCE_RECIPE_ID_LENGTH,
 					message = "출처 사이트의 레시피 번호는 {max}자 이하로 적어 주세요.") String sourceRecipeId,
 			@Valid @RequestBody RegisterRecipeRequest request) {
 		RegisteredRecipe registered = recipeService.register(source, sourceRecipeId, request.toContent());
