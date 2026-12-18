@@ -85,8 +85,8 @@ public class Recipe {
 	}
 
 	/**
-	 * id와 출처, 만든 시각은 그대로 두고 내용을 통째로 바꾼다. 좋아요와 스크랩 등이 레시피 id를 가리키기 때문이다. 내용이 그대로면(응답을 받지
-	 * 못해 다시 보낸 요청) 바뀐 시각도 그대로 둔다.
+	 * id와 출처, 만든 시각은 그대로 두고 나머지 내용은 모두 바꾼다. 좋아요와 스크랩 등이 레시피 id를 가리키기 때문이다. 내용이
+	 * 그대로면(응답을 받지 못해 다시 보낸 요청) 바뀐 시각도 그대로 둔다.
 	 */
 	public void replaceContent(RecipeContent content, Instant now) {
 		if (!content.equals(new RecipeContent(name, servings, cookMinutes, sourceUrl, ingredients, steps))) {

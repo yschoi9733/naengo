@@ -57,7 +57,7 @@ class InternalRecipeApiTests {
 
 	private static final String URI = "/internal/v1/sources/10000recipe/recipes/1234567";
 
-	// 웹 페이지에서 긁은 글에 섞이는, 줄바꿈 없는 공백(&nbsp;)
+	// 웹 페이지에서 가져온 글에 섞이는, 줄바꿈 없는 공백(&nbsp;)
 	private static final String NBSP = "\u00A0";
 
 	private static final Instant NOW = Instant.parse("2026-12-13T01:02:03.456789Z");
@@ -142,7 +142,7 @@ class InternalRecipeApiTests {
 	}
 
 	@Test
-	void 같은_출처로_다시_보내면_200과_같은_id를_돌려주고_내용을_통째로_바꾼다() {
+	void 같은_출처로_다시_보내면_200과_같은_id를_돌려주고_내용을_모두_바꾼다() {
 		assertThat(put(URI, body(Map.of("servings", 2, "cookMinutes", 30, "steps", List.of("씻는다.", "썬다.", "볶는다.")))))
 			.hasStatus(HttpStatus.CREATED);
 		long id = onlyRecipeId();

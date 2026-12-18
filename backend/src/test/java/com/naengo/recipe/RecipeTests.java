@@ -22,7 +22,7 @@ class RecipeTests {
 	}
 
 	@Test
-	void 내용을_바꾸면_출처와_만든_시각만_남고_나머지는_통째로_바뀐다() {
+	void 내용을_바꾸면_출처와_만든_시각만_남고_나머지는_모두_바뀐다() {
 		Recipe recipe = Recipe.create("10000recipe", "1", kimchiStew(), CREATED);
 		RecipeContent content = new RecipeContent("김치볶음밥", null, null, "https://example.com/2",
 				List.of(new RecipeIngredient(3L, "밥", "1공기")), List.of("볶는다."));
