@@ -13,7 +13,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -22,6 +21,8 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.naengo.TestcontainersConfiguration;
+import com.naengo.common.error.ConcurrentSave;
+import com.naengo.common.error.ConflictException;
 import com.naengo.common.security.InternalApiProperties;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -228,15 +229,15 @@ class InternalIngredientApiTests {
 	}
 
 	@Test
-	void 이름_겹침은_DB_제약도_막고_서비스가_409로_바꿀_수_있는_UNIQUE_위반으로_난다() {
+	void 이름_겹침은_DB_제약도_막고_그_오류는_409로_바뀐다() {
 		ingredientRepository.saveAndFlush(Ingredient.create("대파", List.of("파"), List.of()));
 
 		// 서비스의 이름 확인을 거치지 않고 저장한다 — 두 요청이 동시에 확인을 지난 경우와 같다
 		for (Ingredient duplicate : List.of(Ingredient.create("대파", List.of(), List.of()),
 				Ingredient.create("쪽파", List.of("대파"), List.of()), Ingredient.create("파", List.of(), List.of()))) {
-			assertThatThrownBy(() -> ingredientRepository.saveAndFlush(duplicate))
-				.isInstanceOfSatisfying(DataIntegrityViolationException.class,
-						ex -> assertThat(IngredientService.isUniqueViolation(ex)).isTrue());
+			assertThatThrownBy(() -> ConcurrentSave.duplicateToConflict("겹침",
+					() -> ingredientRepository.saveAndFlush(duplicate)))
+				.isInstanceOf(ConflictException.class);
 		}
 	}
 

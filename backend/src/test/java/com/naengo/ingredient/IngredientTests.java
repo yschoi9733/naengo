@@ -42,6 +42,13 @@ class IngredientTests {
 	}
 
 	@Test
+	void 이름이_null이어도_비었다는_오류를_낸다() {
+		assertThatThrownBy(() -> Ingredient.create(null, List.of(), List.of()))
+			.isInstanceOf(InvalidRequestException.class)
+			.hasMessage("재료 이름이 비어 있습니다.");
+	}
+
+	@Test
 	void 가운데에_긴_공백이_든_이름도_바로_길이_오류를_낸다() {
 		String name = "가" + " ".repeat(200_000) + "나";
 

@@ -2,6 +2,7 @@ package com.naengo.ingredient;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -15,5 +16,8 @@ interface IngredientRepository extends JpaRepository<Ingredient, Long> {
 
 	@Query("select n from Ingredient i join i.names n where n in :names order by n")
 	List<String> findUsedNames(@Param("names") Collection<String> names);
+
+	@Query("select i.id from Ingredient i where i.id in :ids")
+	Set<Long> findExistingIds(@Param("ids") Collection<Long> ids);
 
 }
